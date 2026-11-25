@@ -173,6 +173,8 @@ html,body{margin:0;padding:0;height:100%}
 [data-theme="light"] button[style*="background:var(--ink)"],[data-theme="light"] [style*="background-color:var(--ink)"]{background:#0071e3 !important;color:#fff !important}
 [data-theme="light"] [data-kpi-band]{--on-accent:#16181c;--on-accent-2:#6b7078;--on-accent-strong:#3d424a;--on-accent-soft:rgba(20,22,28,.08)}
 [data-theme="light"] [data-kpi-band] > * > div, [data-theme="light"] [data-kpi-band] [style*="var(--kpi-card)"]{box-shadow:0 0 0 1px rgba(20,22,28,.08),0 1px 3px rgba(20,22,28,.05)}
+/* Top-bar tab highlight on light themes: a tonal step off the bar, like dark. No drop shadow, the tab group's mask clips it. */
+[data-theme="light"],[data-theme="mist"],[data-theme="sand"],[data-theme="warm"]{--nav-thumb-bg:color-mix(in srgb,var(--track) 60%,transparent);--nav-thumb-sheen:none;--nav-thumb-shadow:inset 0 1px 0 rgba(255,255,255,.65),inset 0 0 0 1px color-mix(in srgb,var(--track) 45%,transparent)}
 [data-theme="harbour"] [data-kpi-band]{--on-accent:#f3f5f4;--on-accent-2:#7d8783;--on-accent-strong:#cdd4d0;--on-accent-soft:rgba(255,255,255,.1);border-bottom:1px solid rgba(255,255,255,.06)}
 [data-theme="cargo"]{
 --bg:#0a0a0a;--rail:rgba(255,255,255,.026);--surface:rgba(255,255,255,.042);--surface-2:rgba(255,255,255,.058);

@@ -25,10 +25,11 @@ export default function DashboardKpiBand({ v }: Props) {
             {txt(v.kpiEditLabel)}
           </button>
         </div>
-        <div style={{"position":"relative","display":"flex","flexWrap":"wrap","gap":"16px","marginTop":"10px"}}>
+        {/* 4 across when each card gets 180px, else 2x2, else 1 column. Never 3+1 with a lone stretched card. */}
+        <div style={{"position":"relative","display":"grid","gridTemplateColumns":"repeat(auto-fit,minmax(max(calc((100% - 52px) / 4),min(calc((100% - 20px) / 2),calc((768px - 100%) * 999)),min(100%,calc((376px - 100%) * 999))),1fr))","gap":"16px","marginTop":"10px"}}>
           {arr(v.kpis).map((k: any, i4: number) => (
             <Fragment key={i4}>
-              <div className="ixc" style={{"position":"relative","flex":"1 1 180px","minWidth":"0","padding":"22px 22px 20px","background":"linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.015) 55%)","border":"1px solid rgba(255,255,255,.1)","borderRadius":"24px","color":"var(--ink)","backdropFilter":"blur(22px) saturate(1.5)","WebkitBackdropFilter":"blur(22px) saturate(1.5)","boxShadow":"inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 0 rgba(0,0,0,.2),0 10px 30px rgba(0,0,0,.22)","transition":"transform .3s var(--ease),border-color .25s var(--ease),background .25s var(--ease)"}}>
+              <div className="ixc" style={{"position":"relative","minWidth":"0","padding":"22px 22px 20px","background":"linear-gradient(160deg,rgba(255,255,255,.075),rgba(255,255,255,.015) 55%)","border":"1px solid rgba(255,255,255,.1)","borderRadius":"24px","color":"var(--ink)","backdropFilter":"blur(22px) saturate(1.5)","WebkitBackdropFilter":"blur(22px) saturate(1.5)","boxShadow":"inset 0 1px 0 rgba(255,255,255,.12),inset 0 -1px 0 rgba(0,0,0,.2),0 10px 30px rgba(0,0,0,.22)","transition":"transform .3s var(--ease),border-color .25s var(--ease),background .25s var(--ease)"}}>
                 <div style={{"display":"flex","alignItems":"flex-start","gap":"10px"}}>
                   <div style={{"flex":"1","minWidth":"0","fontSize":"10.5px","fontWeight":"500","letterSpacing":".14em","textTransform":"uppercase","color":"var(--faint)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap","paddingTop":"4px"}}>
                     {txt(k?.label)}
