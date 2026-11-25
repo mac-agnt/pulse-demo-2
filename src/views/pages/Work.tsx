@@ -1,10 +1,16 @@
 import { Fragment } from "react";
 import { arr, cat, css, cx, txt } from "../../runtime/template";
-import WorkSchedules from "./WorkSchedules";
+import Calendar from "./work/calendar/Calendar";
+import Canvas from "./work/canvas/Canvas";
+import Signatures from "./work/Signatures";
 
 type Props = { v: any };
 
 export default function Work({ v }: Props) {
+  // Canvas, Signatures and Calendar run on their own state and draw their own layout.
+  if (v.work?.isCanvas) return <Canvas v={v} />;
+  if (v.work?.isSignatures) return <Signatures v={v} />;
+  if (v.work?.isSchedules) return <Calendar v={v} />;
   return (
     <>
       <div style={{"width":"100%","maxWidth":"1280px","margin":"0 auto","boxSizing":"border-box","padding":"22px 32px 40px","animation":"pageIn .7s var(--ease) both"}}>
@@ -21,13 +27,6 @@ export default function Work({ v }: Props) {
                 {"i"}
               </span>
             </div>
-            {v.work?.showBlurb && (
-              <>
-                <div style={{"fontSize":"14px","color":"var(--dim)","marginTop":"10px"}}>
-                  {txt(v.work?.blurb)}
-                </div>
-              </>
-            )}
             {v.work?.hasStats && (
               <>
                 <div style={{"display":"flex","alignItems":"center","gap":"14px","flex":"1","marginTop":"22px"}}>
@@ -57,66 +56,6 @@ export default function Work({ v }: Props) {
               </>
             )}
           </div>
-          {v.work?.showOpsHeader && (
-            <>
-              <div style={{"flex":"none","display":"flex","flexDirection":"column","alignItems":"flex-end","gap":"14px"}}>
-                <div style={{"display":"flex","flexWrap":"wrap","gap":"8px"}}>
-                  <button className={cx("ixp", "ixq")} onClick={v.ops?.create} style={{"height":"36px","display":"flex","alignItems":"center","gap":"8px","padding":"0 15px","border":"0","borderRadius":"var(--cta-r,9px)","background":"var(--accent-fill,var(--accent))","color":"var(--on-accent)","boxShadow":"var(--accent-glow,none)","fontSize":"13px","fontWeight":"500","cursor":"pointer","transition":"background .2s var(--ease),transform .18s var(--ease)"}}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round">
-                      <path d="M12 5v14 M5 12h14" />
-                    </svg>
-                    {"Create workflow"}
-                  </button>
-                  <button className="ixg" onClick={v.ops?.schedule} style={{"height":"36px","display":"flex","alignItems":"center","gap":"8px","padding":"0 15px","background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--r-ctl,9px)","fontSize":"13px","color":"var(--body)","cursor":"pointer","transition":"border-color .2s var(--ease),transform .18s var(--ease)"}}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M8 4v3 M16 4v3 M4.5 9.5h15 M6.4 6h11.2A1.9 1.9 0 0 1 19.5 8v10a1.9 1.9 0 0 1-1.9 1.9H6.4A1.9 1.9 0 0 1 4.5 18V8A1.9 1.9 0 0 1 6.4 6Z" />
-                    </svg>
-                    {"Schedule task"}
-                  </button>
-                  <button className="ixg" onClick={v.ops?.teach} style={{"height":"36px","display":"flex","alignItems":"center","gap":"8px","padding":"0 15px","background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--r-ctl,9px)","fontSize":"13px","color":"var(--body)","cursor":"pointer","transition":"border-color .2s var(--ease),transform .18s var(--ease)"}}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M8.5 3.6h7A2.4 2.4 0 0 1 17.9 6v5.6a2.4 2.4 0 0 1-2.4 2.4h-7A2.4 2.4 0 0 1 6.1 11.6V6a2.4 2.4 0 0 1 2.4-2.4Z M12 14v2.6 M7.6 20.4h8.8" />
-                    </svg>
-                    {"Teach agent"}
-                  </button>
-                </div>
-                {v.work?.isWorkflows && (
-                  <>
-                    <div style={{"display":"flex","flexWrap":"wrap","gap":"8px"}}>
-                      {arr(v.ops?.summary).map((s: any, i24: number) => (
-                        <Fragment key={i24}>
-                          {s?.active && (
-                            <>
-                              <button onClick={s?.pick} style={{"minWidth":"118px","padding":"12px 15px","borderRadius":"var(--card-r,18px)","cursor":"pointer","textAlign":"left","background":"var(--accent)","border":"1px solid var(--accent)"}}>
-                                <div style={{"fontFamily":"var(--mono)","fontSize":"9px","letterSpacing":"0.12em","color":"var(--on-accent-2)"}}>
-                                  {txt(s?.label)}
-                                </div>
-                                <div style={{"fontFamily":"var(--mono)","fontSize":"22px","fontWeight":"var(--fig-weight,inherit)","letterSpacing":"-.6px","marginTop":"6px","color":"var(--on-accent)"}}>
-                                  {txt(s?.value)}
-                                </div>
-                              </button>
-                            </>
-                          )}
-                          {s?.inactive && (
-                            <>
-                              <button className="ixr" onClick={s?.pick} style={{"minWidth":"118px","padding":"12px 15px","borderRadius":"var(--card-r,18px)","cursor":"pointer","textAlign":"left","background":"var(--surface)","border":"1px solid var(--border)","transition":"border-color .2s var(--ease),transform .18s var(--ease)"}}>
-                                <div style={{"fontFamily":"var(--mono)","fontSize":"9px","letterSpacing":"0.12em","color":"var(--faint)"}}>
-                                  {txt(s?.label)}
-                                </div>
-                                <div style={css(cat("font-family:var(--mono);font-size:22px;font-weight:var(--fig-weight,inherit);letter-spacing:-.6px;margin-top:6px;color:", s?.valueColor))}>
-                                  {txt(s?.value)}
-                                </div>
-                              </button>
-                            </>
-                          )}
-                        </Fragment>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-            </>
-          )}
           {v.work?.isTasks && (
             <>
               <div style={{"flex":"none","width":"min(430px,100%)","padding":"20px 22px 22px","background":"var(--surface-strong)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)","backdropFilter":"blur(20px) saturate(1.3)","boxShadow":"var(--card-shadow)"}}>
@@ -304,194 +243,6 @@ export default function Work({ v }: Props) {
             </div>
           </>
         )}
-        {v.work?.isApprovals && (
-          <>
-            <div style={{"display":"flex","flexDirection":"column","gap":"10px"}}>
-              {arr(v.workApprovals).map((a: any, i30: number) => (
-                <Fragment key={i30}>
-                  <div className="ixx" style={{"background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)","backdropFilter":"blur(20px) saturate(1.3)","boxShadow":"var(--card-shadow)","padding":"15px 18px","transition":"transform .26s var(--ease),border-color .22s var(--ease)"}}>
-                    <div style={{"display":"flex","alignItems":"flex-start","gap":"12px","flexWrap":"wrap"}}>
-                      <div style={{"flex":"1","minWidth":"220px"}}>
-                        <div style={{"display":"flex","alignItems":"center","gap":"9px","flexWrap":"wrap"}}>
-                          <span style={{"fontSize":"14px","fontWeight":"500"}}>
-                            {txt(a?.title)}
-                          </span>
-                          <span style={css(a?.statusStyle)}>
-                            {txt(a?.status)}
-                          </span>
-                        </div>
-                        <div style={{"fontSize":"12px","color":"var(--dim)","marginTop":"4px"}}>
-                          {txt(a?.subject)}
-                        </div>
-                      </div>
-                      <span style={{"fontFamily":"var(--mono)","fontSize":"10.5px","color":"var(--faint)"}}>
-                        {txt(a?.age)}
-                      </span>
-                    </div>
-                    <div style={{"display":"flex","flexWrap":"wrap","alignItems":"center","gap":"8px","marginTop":"12px"}}>
-                      {arr(a?.steps).map((s: any, i31: number) => (
-                        <Fragment key={i31}>
-                          <div style={{"display":"flex","alignItems":"center","gap":"7px","padding":"5px 10px","background":"var(--surface-2)","border":"1px solid var(--border)","borderRadius":"7px"}}>
-                            <span style={css(cat("width:5px;height:5px;border-radius:2px;background:", s?.dot))} />
-                            <span style={{"fontSize":"11.5px","color":"var(--ink)"}}>
-                              {txt(s?.who)}
-                            </span>
-                            <span style={{"fontFamily":"var(--mono)","fontSize":"9.5px","color":"var(--faint)"}}>
-                              {txt(s?.state)}
-                            </span>
-                          </div>
-                        </Fragment>
-                      ))}
-                      <div style={{"flex":"1","minWidth":"6px"}} />
-                      <button className="ixy" onClick={a?.openWork} style={{"display":"inline-flex","alignItems":"center","gap":"7px","height":"30px","padding":"0 13px","border":"1px solid var(--accent-line)","borderRadius":"var(--r-ctl,11px)","background":"var(--accent-faint)","fontSize":"12.5px","color":"var(--ink)","cursor":"pointer","transition":"background .2s var(--ease),transform .18s var(--ease)"}}>
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="M2.6 12S6.4 5.5 12 5.5 21.4 12 21.4 12 17.6 18.5 12 18.5 2.6 12 2.6 12Z" />
-                          <circle cx="12" cy="12" r="2.6" />
-                        </svg>
-                        {txt(a?.viewLabel)}
-                      </button>
-                      {a?.pending && (
-                        <>
-                          <button className="ixp" onClick={a?.approve} style={{"height":"30px","padding":"0 14px","border":"0","borderRadius":"var(--cta-r,9px)","background":"var(--accent-fill,var(--accent))","color":"var(--on-accent)","boxShadow":"var(--accent-glow,none)","fontSize":"12.5px","fontWeight":"500","cursor":"pointer","transition":"background .2s var(--ease),transform .18s var(--ease)"}}>
-                            {"Approve"}
-                          </button>
-                          <button className="ixz" onClick={a?.approve} style={{"height":"30px","padding":"0 13px","border":"1px solid var(--border)","background":"none","borderRadius":"var(--r-ctl,9px)","fontSize":"12.5px","color":"var(--ink)","cursor":"pointer","transition":"border-color .2s var(--ease)"}}>
-                            {"Decline"}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </Fragment>
-              ))}
-              {v.workApprovalsEmpty && (
-                <>
-                  <div style={{"background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)","backdropFilter":"blur(20px) saturate(1.3)","boxShadow":"var(--card-shadow)","padding":"40px 22px","textAlign":"center"}}>
-                    <div style={{"fontSize":"14px"}}>
-                      {"Nothing waiting on you"}
-                    </div>
-                    <div style={{"fontSize":"12.5px","color":"var(--dim)","marginTop":"5px"}}>
-                      {"Requests appear here with every step and who it sits with."}
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          </>
-        )}
-        {v.work?.isWorkflows && (
-          <>
-            <div style={{"display":"flex","flexWrap":"wrap","alignItems":"center","gap":"10px","padding":"0 4px 16px"}}>
-              {arr(v.ops?.filters).map((c: any, i32: number) => (
-                <Fragment key={i32}>
-                  {c?.active && (
-                    <>
-                      <button onClick={c?.pick} style={{"display":"flex","alignItems":"center","gap":"8px","height":"32px","padding":"0 14px","borderRadius":"var(--r-ctl,11px)","cursor":"pointer","fontSize":"12.5px","whiteSpace":"nowrap","background":"var(--pill-bg)","border":"1px solid var(--pill-bg)","color":"var(--pill-ink)","fontWeight":"500","boxShadow":"0 2px 5px rgba(0,0,0,.34),0 6px 16px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.5)"}}>
-                        {txt(c?.label)}
-                        <span style={{"fontFamily":"var(--mono)","fontSize":"10px","color":"var(--pill-ink)","opacity":".75"}}>
-                          {txt(c?.count)}
-                        </span>
-                      </button>
-                    </>
-                  )}
-                  {c?.inactive && (
-                    <>
-                      <button className="ix10" onClick={c?.pick} style={{"display":"flex","alignItems":"center","gap":"8px","height":"32px","padding":"0 14px","borderRadius":"var(--r-ctl,11px)","cursor":"pointer","fontSize":"12.5px","whiteSpace":"nowrap","background":"var(--surface)","border":"1px solid var(--border)","color":"var(--dim)","transition":"border-color .2s var(--ease),color .2s var(--ease)"}}>
-                        {txt(c?.label)}
-                        <span style={{"fontFamily":"var(--mono)","fontSize":"10px","color":"var(--faint)"}}>
-                          {txt(c?.count)}
-                        </span>
-                      </button>
-                    </>
-                  )}
-                </Fragment>
-              ))}
-            </div>
-            <div style={{"background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)","backdropFilter":"blur(20px) saturate(1.3)","boxShadow":"var(--card-shadow)","padding":"6px 0 10px","overflow":"hidden"}}>
-              <div style={{"display":"grid","gridTemplateColumns":"1.5fr 1fr .9fr .8fr .7fr 52px","padding":"12px 20px 10px"}}>
-                {arr(v.ops?.columns).map((c: any, i33: number) => (
-                  <Fragment key={i33}>
-                    <div style={{"fontFamily":"var(--mono)","fontSize":"9.5px","letterSpacing":"0.1em","color":"var(--faint)","textTransform":"uppercase"}}>
-                      {txt(c)}
-                    </div>
-                  </Fragment>
-                ))}
-              </div>
-              {arr(v.ops?.rows).map((w: any, i34: number) => (
-                <Fragment key={i34}>
-                  <div className="ix11" onClick={w?.open} style={css(cat("display:grid;grid-template-columns:1.5fr 1fr .9fr .8fr .7fr 52px;gap:10px;padding:15px 20px;border-top:1px solid var(--border);cursor:pointer;background:", w?.rowBg, ";transition:background .2s var(--ease)"))}>
-                    <div style={{"minWidth":"0","display":"flex","alignItems":"center","gap":"11px"}}>
-                      <span style={css(cat("width:8px;height:8px;flex:none;border-radius:2px;background:", w?.statusColor))} />
-                      <div style={{"minWidth":"0"}}>
-                        <div style={{"fontSize":"13.5px","lineHeight":"1.35","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                          {txt(w?.name)}
-                        </div>
-                        <div style={{"fontFamily":"var(--mono)","fontSize":"10px","color":"var(--faint)","marginTop":"4px"}}>
-                          {txt(w?.kindLabel)}
-                        </div>
-                      </div>
-                    </div>
-                    <div style={{"minWidth":"0","display":"flex","flexDirection":"column","justifyContent":"center"}}>
-                      <div style={{"fontSize":"12.5px","color":"var(--body)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                        {txt(w?.trigger)}
-                      </div>
-                      <div style={{"fontFamily":"var(--mono)","fontSize":"10px","color":"var(--faint)","marginTop":"4px"}}>
-                        {txt(w?.triggerKind)}
-                      </div>
-                    </div>
-                    <div style={{"minWidth":"0","display":"flex","alignItems":"center","gap":"8px"}}>
-                      <span style={css(w?.ownerChip)}>
-                        {txt(w?.ownerInitials)}
-                      </span>
-                      <span style={{"minWidth":"0","fontSize":"12.5px","color":"var(--body)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                        {txt(w?.owner)}
-                      </span>
-                    </div>
-                    <div style={{"minWidth":"0","display":"flex","flexDirection":"column","justifyContent":"center"}}>
-                      <div style={{"fontFamily":"var(--mono)","fontSize":"12px","color":"var(--ink)"}}>
-                        {txt(w?.nextRun)}
-                      </div>
-                      <div style={{"fontSize":"10.5px","color":"var(--faint)","marginTop":"4px","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                        {txt(w?.lastResult)}
-                      </div>
-                    </div>
-                    <div style={{"minWidth":"0","display":"flex","flexDirection":"column","justifyContent":"center","gap":"6px"}}>
-                      <span style={css(w?.statusStyle)}>
-                        {txt(w?.status)}
-                      </span>
-                      <div style={{"display":"flex","alignItems":"center","gap":"7px"}}>
-                        <div style={{"flex":"1","minWidth":"0","height":"4px","borderRadius":"2px","background":"var(--track)","overflow":"hidden"}}>
-                          <div style={css(cat("height:4px;border-radius:var(--r-sm,9px);width:", w?.rate, ";background:", w?.statusColor))} />
-                        </div>
-                        <span style={{"fontFamily":"var(--mono)","fontSize":"9.5px","color":"var(--faint)"}}>
-                          {txt(w?.rate)}
-                        </span>
-                      </div>
-                    </div>
-                    <div style={{"display":"flex","alignItems":"center","justifyContent":"flex-end"}}>
-                      <button onClick={w?.toggle} style={css(cat("width:38px;height:22px;flex:none;border:0;border-radius:8px;background:", w?.trackBg, ";cursor:pointer;padding:0;position:relative;transition:background .22s var(--ease)"))}>
-                        <span style={css(cat("position:absolute;top:3px;left:", w?.knobLeft, ";width:16px;height:16px;border-radius:6px;background:", w?.knobBg, ";transition:left .24s var(--ease)"))} />
-                      </button>
-                    </div>
-                  </div>
-                </Fragment>
-              ))}
-              {v.ops?.empty && (
-                <>
-                  <div style={{"padding":"48px 20px","textAlign":"center"}}>
-                    <div style={{"fontSize":"14px"}}>
-                      {"Nothing matches that filter"}
-                    </div>
-                    <div style={{"fontSize":"12.5px","color":"var(--dim)","marginTop":"5px"}}>
-                      {"Clear it to see everything Pulse runs on its own."}
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          </>
-        )}
-        {v.work?.isSchedules && <WorkSchedules v={v} />}
       </div>
     </>
   );

@@ -92,6 +92,7 @@ export default class PulseLogic extends DCLogic {
             queue:"mine", recordTab:"Overview", record:"person", hovered:null, hoverLabel:"", hoverHint:"", hoverTop:0,
             flags:{approvals:true, automations:true, insights:true, customEntities:false, whatsapp:true, composio:false},
             workSection:"tasks", workViews:{}, addedTasks:[], newTask:"", newPriority:"Medium",
+            agentsTab:"agents", signWaiting:2,
             timerRunning:false, timerTask:null, timerPreset:null, scheduleOff:{},
             adminCard:null, adminFlags:{},
             adminOpen:null, adminFlags:{}, adminGroup:null,
@@ -2630,8 +2631,9 @@ export default class PulseLogic extends DCLogic {
     const WORK_COUNTS = {
       tasks: st.addedTasks.concat(WORK_TASKS).filter(t => !(st.done[t.id] !== undefined ? st.done[t.id] : t.done)).length,
       approvals: APPROVALS.filter(a => !st.approved[a.id] && bucketOf(a) === "Awaiting you").length,
-      workflows: OPS_DEFS.filter(w => w.kind !== "task" && (st.opsOff[w.id] === undefined ? w.on : !st.opsOff[w.id])).length,
-      schedules: OPS_DEFS.filter(w => w.triggerKind === "schedule").length
+      canvas: "",
+      signatures: st.signWaiting || "",
+      schedules: ""
     };
     const approvals = APPROVALS.filter(a => !st.approved[a.id] && bucketOf(a) === st.approvalFilter).map(a => Object.assign({}, a, {
       pending: a.status !== "approved",
@@ -2978,10 +2980,10 @@ export default class PulseLogic extends DCLogic {
         {title:"My work", meta:"Tasks due today", icon:ICONS.work, go: jump("Work", {queue:"mine"})}
       ],
       Work: [
-        {title:"Approvals awaiting you", meta:"Work · approvals", icon:ICONS.approvals, go: jump("Work", {workSection:"approvals"})},
+        {title:"Canvas", meta:"Pages, sheets and files", icon:ICONS.files, go: jump("Work", {workSection:"canvas"})},
+        {title:"Signatures", meta:"Send a PDF for signing", icon:ICONS.approvals, go: jump("Work", {workSection:"signatures"})},
         {title:"Overdue queue", meta:"Past the due time", icon:ICONS.work, go: jump("Work", {queue:"overdue"})},
-        {title:"Unassigned", meta:"Nobody owns these yet", icon:ICONS.teams, go: jump("Work", {queue:"unassigned"})},
-        {title:"Schedules", meta:"Recurring routines", icon:ICONS.visits, go: jump("Work", {workSection:"schedules"})}
+        {title:"Calendar", meta:"This week, with agent routines", icon:ICONS.visits, go: jump("Work", {workSection:"schedules"})}
       ],
       Records: [
         {title:"File tree", meta:"Browse indexed documents", icon:ICONS.files, go: jump("Records", {recSection:"files"})},
@@ -2996,8 +2998,9 @@ export default class PulseLogic extends DCLogic {
         {title:"Edit metrics", meta:"Pick the five on top", icon:ICONS.dash, go: jump("Dashboard", {kpiEdit:true})}
       ],
       Agents: [
-        {title:"Month-end close", meta:"Group of three agents", icon:ICONS.agents, go: jump("Agents", {agentId:"monthend"})},
-        {title:"Credit Control", meta:"Watches payment behaviour", icon:ICONS.agents, go: jump("Agents", {agentId:"credit"})},
+        {title:"Approvals awaiting you", meta:"Agents · approvals", icon:ICONS.approvals, go: jump("Agents", {agentsTab:"approvals"})},
+        {title:"Month-end close", meta:"Group of three agents", icon:ICONS.agents, go: jump("Agents", {agentId:"monthend", agentsTab:"agents"})},
+        {title:"Credit Control", meta:"Watches payment behaviour", icon:ICONS.agents, go: jump("Agents", {agentId:"credit", agentsTab:"agents"})},
         {title:"Build an agent", meta:"Start from a blank brief", icon:ICONS.modules, go: () => this.setState({paletteOpen:false, query:"", page:"Agents", builderOpen:true, builderMode:"new"})},
         {title:"Tools and grants", meta:"What agents may do", icon:ICONS.navAdmin, go: jump("Settings")}
       ],
@@ -3022,7 +3025,7 @@ export default class PulseLogic extends DCLogic {
     ];
     const FREQ = [
       {title:"Action inbox", count:"31×", icon:ICONS.inbox, go: jump("Home")},
-      {title:"Approvals", count:"24×", icon:ICONS.approvals, go: jump("Work", {workSection:"approvals"})},
+      {title:"Approvals", count:"24×", icon:ICONS.approvals, go: jump("Agents", {agentsTab:"approvals"})},
       {title:"Overdue invoices", count:"18×", icon:ICONS.insights, go: jump("Dashboard", {aspect:"cash"})},
       {title:"Dunne & Sons Ltd", count:"12×", icon:ICONS.orgs, go: jump("Records", {recSection:"contacts", record:"org"})},
       {title:"Month-end close", count:"9×", icon:ICONS.agents, go: jump("Agents", {agentId:"monthend"})},
@@ -3120,9 +3123,13 @@ export default class PulseLogic extends DCLogic {
       contextHint = page === "Home" ? "HELIOS · " + openKeys.length + " WAITING" : "CRM · " + areaLabel.toUpperCase();
       searchHint = page === "Dashboard" ? "Search the dashboard" : "Search every record you can see";
     } else if (page === "Agents"){
-      contextNav = [];
-      contextHint = "";
-      searchHint = "Search agents";
+      const onApprovals = st.agentsTab === "approvals";
+      contextNav = [
+        seg("Agents", !onApprovals, () => this.setState({agentsTab:"agents"})),
+        seg("Approvals", onApprovals, () => this.setState({agentsTab:"approvals"}), String(WORK_COUNTS.approvals || ""))
+      ];
+      contextHint = onApprovals ? "AGENTS · APPROVALS" : "";
+      searchHint = onApprovals ? "Search approvals" : "Search agents";
     } else if (page === "Action inbox"){
       contextNav = ["All","Approvals","Alerts","Work","Automations"].map(fl =>
         seg(fl, st.inboxFilter === fl, () => this.setState({inboxFilter:fl, open:null}),
@@ -3196,7 +3203,11 @@ export default class PulseLogic extends DCLogic {
 
       /* header zones */
       isAgents: page === "Agents",
-      showPillNav: page !== "Agents",
+      agentsApprovals: page === "Agents" && st.agentsTab === "approvals",
+      showPillNav: true,
+      goCanvas: () => this.setState({page:"Work", workSection:"canvas"}),
+      goSignatures: () => this.setState({page:"Work", workSection:"signatures"}),
+      setSignWaiting: (n) => { if (this.state.signWaiting !== n) this.setState({signWaiting:n}); },
 
       /* home widgets */
       widgetHint: st.widgetEdit ? "EDITING BOARD" : String(st.widgets.length) + " WIDGETS",
@@ -3438,23 +3449,13 @@ export default class PulseLogic extends DCLogic {
                   ["DUE TODAY", String(WORK_TASKS.filter(t => /today|12:00/i.test(t.due) && !st.done[t.id]).length), INK, ico.today],
                   ["OVERDUE", String(WORK_TASKS.filter(t => t.late && !st.done[t.id]).length), RED, ico.overdue],
                   ["DONE BY ME", String(WORK_TASKS.filter(t => st.done[t.id] || t.done).length), INK, ico.done]],
-          approvals: [["AWAITING YOU", String(pendingApprovals), AMBER, ico.open],
-                  ["AWAITING OTHERS", "1", INK, ico.today],
-                  ["OVER THRESHOLD", "2", INK, ico.overdue],
-                  ["DECIDED THIS MONTH", "9", INK, ico.done]],
-          workflows: [["LIVE", "3", INK, ico.open],
-                  ["RUNS TODAY", "42", INK, ico.today],
-                  ["FAILING", "1", RED, ico.overdue],
-                  ["OK LAST 14 DAYS", "96%", INK, ico.done]],
-          workflows: [], schedules: []
-        }[sec.id];
+          canvas: [], signatures: [], schedules: []
+        }[sec.id] || [];
         return {
           title:sec.label, blurb:sec.blurb,
-          isTasks: sec.id === "tasks", isApprovals: sec.id === "approvals",
-          isWorkflows: sec.id === "workflows", isSchedules: sec.id === "schedules",
-          showBlurb: sec.id === "workflows" || sec.id === "schedules",
-          showOpsHeader: sec.id === "workflows" || sec.id === "schedules",
-          hasStats: sec.id === "tasks" || sec.id === "approvals", hasViews: sec.views.length > 0,
+          isTasks: sec.id === "tasks", isCanvas: sec.id === "canvas",
+          isSignatures: sec.id === "signatures", isSchedules: sec.id === "schedules",
+          hasStats: sec.id === "tasks", hasViews: sec.views.length > 0,
           add: () => this.setState({workSection:"tasks"}),
           stats: stats.map(s => ({label:s[0], value:s[1], color:s[2], icon:s[3]})),
           filters: sec.filters,
@@ -3538,6 +3539,34 @@ export default class PulseLogic extends DCLogic {
       workViewer: workViewer,
       workApprovals: approvalRows,
       workApprovalsEmpty: approvalRows.length === 0,
+      /* Approvals sit under Agents: most of them are agent proposals waiting on a person. */
+      approvalsPage: (() => {
+        const views = ["Awaiting you","Awaiting others","Decided"];
+        const ico = {
+          open:"M4 6.5h3 M4 12h3 M4 17.5h3 M10 6.5h10 M10 12h10 M10 17.5h10",
+          today:"M8 4v3 M16 4v3 M4.5 9.5h15 M6.4 6h11.2A1.9 1.9 0 0 1 19.5 8v10a1.9 1.9 0 0 1-1.9 1.9H6.4A1.9 1.9 0 0 1 4.5 18V8A1.9 1.9 0 0 1 6.4 6Z",
+          overdue:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7.6v5 M12 16h.01",
+          done:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8.4 12.2l2.4 2.4 4.8-4.8"
+        };
+        return {
+          title:"Approvals",
+          blurb:"Requests and their steps. Every decision is written as the person who made it.",
+          stats: [["AWAITING YOU", String(pendingApprovals), AMBER, ico.open],
+                  ["AWAITING OTHERS", String(APPROVAL_COUNTS["Awaiting others"]), INK, ico.today],
+                  ["OVER THRESHOLD", "2", INK, ico.overdue],
+                  ["DECIDED THIS MONTH", String(9 + Object.keys(st.approved).length), INK, ico.done]]
+            .map(s => ({label:s[0], value:s[1], color:s[2], icon:s[3]})),
+          viewTrack: segTrack(""),
+          viewThumb: segThumb(views.length, Math.max(0, views.indexOf(approvalView)), "var(--pill-bg)"),
+          views: views.map(v => ({label:v, active: approvalView === v, inactive: approvalView !== v,
+            pick: () => this.setState(prev => ({workViews: Object.assign({}, prev.workViews, {approvals: v})}))})),
+          emptyTitle: approvalView === "Decided" ? "Nothing decided yet"
+            : approvalView === "Awaiting others" ? "Nothing waiting on anyone else" : "Nothing waiting on you",
+          emptyBody: approvalView === "Decided"
+            ? "Decisions stay on the record's activity timeline once made."
+            : "Requests appear here as agents and people raise them, with every step and who it sits with."
+        };
+      })(),
       ops: opsModel,
       cal: calModel,
       detail: detailModel,
@@ -3826,11 +3855,10 @@ export default class PulseLogic extends DCLogic {
       }),
       tintChoices: FACE_TINTS.map(t => {
         const on = st.agentSpec.tint === t[0];
-        // Show the shell as the face wears it in this theme: deep on light themes, pale on dark.
-        const lightTheme = (THEMES.find(th => th.id === st.theme) || {}).group === "Light";
+        // The swatch is the shell colour the face wears in every theme.
         return {label:t[1],
           style: "width:32px;height:32px;border-radius:var(--r-ctl,11px);cursor:pointer;padding:0;"
-            + "background:" + (lightTheme ? t[0] : t[2]) + ";"
+            + "background:" + t[2] + ";"
             + "transition:transform .2s var(--ease),border-color .2s var(--ease);"
             + (on ? "border:2px solid var(--accent);transform:scale(1.08)" : "border:1px solid var(--border)"),
           pick: () => this.setSpec({tint:t[0]})};

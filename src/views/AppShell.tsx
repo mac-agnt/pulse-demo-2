@@ -12,6 +12,7 @@ import Activity from "./pages/Activity";
 import Settings from "./pages/Settings";
 import Dashboard from "./pages/Dashboard";
 import Agents from "./pages/Agents";
+import AgentsApprovals from "./pages/AgentsApprovals";
 import HeliosMini from "./overlays/HeliosMini";
 import WorkViewer from "./overlays/WorkViewer";
 import AgentStudio from "./overlays/AgentStudio";
@@ -178,7 +179,7 @@ export default function AppShell({ v }: Props) {
         <div style={css(v.headerFieldStyle)} />
         <header style={{"position":"relative","zIndex":"4","flex":"none","width":"100%","padding":"18px 28px","boxSizing":"border-box","borderBottom":"1px solid var(--border)"}}>
           <div style={css(v.headerPillStyle)}>
-            {v.isAgents && (
+            {v.isAgents && !v.agentsApprovals && (
               <>
                 <div style={{"flex":"0 0 auto","display":"flex","alignItems":"center","gap":"9px","padding":"0 8px 0 5px"}}>
                   <AgentFace shape={v.agent?.shape} state={v.agent?.state} tint={v.agent?.tint} size={"30"} />
@@ -577,7 +578,8 @@ export default function AppShell({ v }: Props) {
           )}
           {v.isSettings && <Settings v={v} />}
           {v.isDashboard && <Dashboard v={v} />}
-          {v.isAgents && <Agents v={v} />}
+          {v.isAgents && !v.agentsApprovals && <Agents v={v} />}
+          {v.agentsApprovals && <AgentsApprovals v={v} />}
         </div>
       </main>
       {v.showFab && (

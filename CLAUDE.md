@@ -24,6 +24,16 @@ Tabs come from `contextNav` in `PulseLogic.js`. Add as many as you like with any
 The sliding highlight (`src/components/NavThumb.tsx`) measures the active tab, so it always sits on it.
 Don't go back to a fixed-width or index-based highlight.
 
+## Work tabs
+
+Work's tabs are Tasks, Canvas, Signatures, Calendar (`WORK_SECTIONS` in `data.js`; Calendar keeps the id `schedules`). Approvals live under Agents as a top-bar tab, not in Work.
+
+- **Canvas** (pages, sheets, trackers, pipelines, files): `src/views/pages/work/canvas/`. Seed data: `src/logic/canvasData.js`.
+- **Signatures** (prepare, send, sign, certificate): `src/views/pages/work/Signatures.tsx` and `work/signatures/`. Seed data: `src/logic/signData.js`.
+- **Calendar** (week, day and month views, agent routines, Up next tasks, Plan my day): `src/views/pages/work/calendar/`. Seed data: `src/logic/calendarData.js`, with days relative to the current week so the demo always opens on a full week.
+
+Re-skin all three through their data files, the same way as `data.js`. All three are frontend only: state lasts for the session (`usePersist`) and resets on reload.
+
 ## Backgrounds
 
 Change them in `src/App.tsx`, one colour each:

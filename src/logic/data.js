@@ -316,9 +316,9 @@ const ADMIN_CARDS = [
      ["Control which actions agents can take","read · write · external"],["Set approval requirements","all write tools", true],
      ["Set spending and usage limits","€40/month cap"],["Manage agent memory and retention","90 days"]]},
   {id:"wf", group:"CONTROL", title:"Workflow controls", icon:"flow", tint:"#9d8cf5",
-   blurb:"The guardrails, not the builder — that lives under Work.",
+   blurb:"The guardrails for anything that runs on its own.",
    tags:["Managers only","2 approval rules","Retry twice"],
-   footer:"Building workflows happens in Work", action:"Open Work",
+   footer:"Recurring runs live in Work, on the Calendar", action:"Open Work",
    listLabel:"WHAT YOU CONTROL HERE",
    rows:[["Who can create workflows","Managers only"],["Maximum autonomy","proposes, never sends", true],
      ["Approval rules","2 configured"],["Failure handling","retry twice, then notify"],
@@ -665,7 +665,7 @@ const AGENT_DEFS = [
      {kind:"user", text:"what changed on dunne"},
      {kind:"agent", text:"days-to-pay went 12 → 74 since May while order volume held steady. that pattern is a cash problem, not a dispute. i'd offer two instalments to 30 September before putting them on stop again."}
    ]},
-  {id:"visits", name:"Visit Scout", shape:"low-dome", tint:"#241b2e", state:"working", role:"Keeps the site-visit board honest and chases unassigned work",
+  {id:"visits", name:"Visit Scout", shape:"low-dome", tint:"#2b1b1e", state:"working", role:"Keeps the site-visit board honest and chases unassigned work",
    when:"Yesterday", preview:"thursday's depot check still has nobody on it.",
    thread:[
      {kind:"stamp", text:"Yesterday 07:00"},
@@ -679,13 +679,13 @@ const AGENT_DEFS = [
      {kind:"stamp", text:"Monday 11:20"},
      {kind:"agent", text:"two lines drop below reorder point before Thursday's jobs. Munster can cover both at the June agreement price — that's what PO-4471 is."}
    ]},
-  {id:"ops", name:"Ops Watchdog", shape:"shield", tint:"#2b1b1e", state:"attention", role:"Sits on the event queue and tells you when something stopped working",
+  {id:"ops", name:"Ops Watchdog", shape:"shield", tint:"#241b2e", state:"attention", role:"Sits on the event queue and tells you when something stopped working",
    when:"02:16", preview:"xero token expired. 148 invoices queued, nothing lost.",
    thread:[
      {kind:"stamp", text:"Today 02:16"},
      {kind:"agent", text:"the Xero connection failed at 02:14 — invalid_grant, token last authorised 27 February. 148 invoices are queued and post on reconnect. third time this year; move it to the service account."}
    ]},
-  {id:"counter", name:"Counter Assistant", shape:"offset-pebble", tint:"#191c1f", state:"working", role:"Answers trade-counter questions on price, stock and account status",
+  {id:"counter", name:"Counter Assistant", shape:"offset-pebble", tint:"#10282a", state:"working", role:"Answers trade-counter questions on price, stock and account status",
    when:"Fri", preview:"14 questions answered, 2 handed to niamh.",
    thread:[
      {kind:"stamp", text:"Friday 17:30"},
@@ -867,11 +867,11 @@ const OPS_FILTERS = [
 const WORK_SECTIONS = [
   {id:"tasks", label:"Tasks", blurb:"Everything assigned to you or your team, in one permission-filtered list.",
    views:["All tasks","Due tasks","Review","Done"], filters:["Due date","Any status","Anyone","Any due date"]},
-  {id:"approvals", label:"Approvals", blurb:"Requests and their steps. Every decision is written as the person who made it.",
-   views:["Awaiting you","Awaiting others","Decided"], filters:["Raised date","Any value","Anyone"]},
-  {id:"workflows", label:"Workflows", blurb:"Automations and agent routines — what runs on its own, and who owns it.",
+  {id:"canvas", label:"Canvas", blurb:"Pages, sheets, trackers and files in one place, filed by client and team.",
    views:[], filters:[]},
-  {id:"schedules", label:"Schedules", blurb:"The team calendar: when recurring work fires and what it costs the week.",
+  {id:"signatures", label:"Signatures", blurb:"Send a PDF, place the fields, and watch it come back signed.",
+   views:[], filters:[]},
+  {id:"schedules", label:"Calendar", blurb:"Meetings, agent routines and time blocked for tasks, beside the list of what is next.",
    views:[], filters:[]}
 ];
 
@@ -976,12 +976,13 @@ const FACE_SHAPES = [
   ["offset-pebble","Offset pebble"],["rim-capsule","Capsule"],["wide-eyed","Wide-eyed"],
   ["precision-brow","Precision brow"],["tall-unit","Tall unit"],["soft-asymmetric","Soft asymmetric"]
 ];
-/* Shell colours only, deliberately desaturated so none of them reads as a
-   state. Each is a pair: the deep shell for light themes and its pale partner
-   for dark ones (the eyes take the other). The status light carries the state. */
+/* Agent colours. Each pair is [deep, name, shell]: the shell is the bright body
+   every theme shows, the deep tone draws the eyes. The first value is the id an
+   agent stores. The status light keeps the state, cut out from the shell. */
 const FACE_TINTS = [
-  ["#191c1f","Graphite","#e3e6e8"],["#1b2430","Slate","#d3dde9"],["#241b2e","Aubergine","#ddd4ea"],
-  ["#2a2118","Bronze","#eadccb"],["#16241f","Pine","#d1e4da"],["#2b1b1e","Oxblood","#eed5d7"]
+  ["#191c1f","Lemon","#ffd35c"],["#1b2430","Sky","#5eaefc"],["#241b2e","Violet","#a98bff"],
+  ["#2a2118","Tangerine","#ff9f5a"],["#16241f","Mint","#4fdaa0"],["#2b1b1e","Coral","#ff7b8f"],
+  ["#10282a","Teal","#38cfd0"],["#1f2a10","Lime","#b5e655"]
 ];
 
 /* ---- ontology graph: generation, Dijkstra traversal, canvas render ---- */

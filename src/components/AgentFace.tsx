@@ -7,9 +7,8 @@ import type { GazeEye, GazeSpec } from "./agentGaze";
 import "../styles/agent-face.css";
 
 /* Twelve flat, evenly lit shells, each with its own kind of eyes.
-   The shell is the agent's own colour: pale on dark themes, deep on light ones,
-   with the eyes in the other of the pair. The state lives in the status light
-   on the shoulder, so a recoloured agent can never be mistaken for a state. */
+   The shell is the agent's own bright colour and the eyes its deep partner.
+   The state lives in the status light on the shoulder, cut out from the shell. */
 const STATES: Record<string, string> = {
   working: "#6aa6f0", thinking: "#e8b23a", waiting: "#9d7cf0",
   complete: "#4fd48a", attention: "#e8705a", idle: "#7c8087"
@@ -102,16 +101,16 @@ const VARIANTS: Record<string, Variant> = {
                         gaze: {sx: 40, sy: 38, cx: 49, cy: 50, travel: .8}, eye: "single"}
 };
 
-const PALE = new Map<string, string>(FACE_TINTS.map((t: string[]) => [t[0].toLowerCase(), t[2]]));
+const SHELL = new Map<string, string>(FACE_TINTS.map((t: string[]) => [t[0].toLowerCase(), t[2]]));
 
-/** A tint outside the palette still gets a pale partner: the tint mixed most of the way to white. */
-function paleOf(tint: string): string {
-  const hit = PALE.get(tint.toLowerCase());
+/** A tint outside the palette still gets a bright shell: the tint lifted towards white. */
+function shellOf(tint: string): string {
+  const hit = SHELL.get(tint.toLowerCase());
   if (hit) return hit;
   const h = tint.replace("#", "");
-  if (!/^[0-9a-f]{6}$/i.test(h)) return "#e4e6e8";
+  if (!/^[0-9a-f]{6}$/i.test(h)) return "#5eaefc";
   const n = parseInt(h, 16);
-  const mix = (c: number) => Math.round(c + (255 - c) * .86).toString(16).padStart(2, "0");
+  const mix = (c: number) => Math.round(c + (255 - c) * .55).toString(16).padStart(2, "0");
   return "#" + mix(n >> 16) + mix((n >> 8) & 255) + mix(n & 255);
 }
 
@@ -159,7 +158,7 @@ export default function AgentFace(props: FaceProps) {
   // Small faces get a relatively bigger light so the state still reads at 20px.
   const lightR = size < 28 ? 10.5 : 8;
   const live = state === "working" || state === "thinking";
-  const vars = {"--ao-tint": tint, "--ao-pale": paleOf(tint)} as CSSProperties;
+  const vars = {"--ao-tint": tint, "--ao-shell": shellOf(tint)} as CSSProperties;
 
   return (
     <div className="sc-host" data-sc-name="AgentFace" style={hostPositionStyle(props.hostStyle)}>
