@@ -28,7 +28,8 @@ short list. The top stays short; the areas carry the detail.)
 
 Story, top to bottom:
 1. Meta line: status chip (calm, watch, act), date, compiled time, read time.
-2. Greeting ("Morning, Martin.", large, name in the accent) and the headline: one sentence, at most 20 words.
+2. Greeting ("Good morning Martin", set like Home's greeting, name in the accent), then the headline under it as a
+   plain lede: one sentence, at most 20 words, with no greeting or verdict of its own (the status chip is the verdict).
 3. Voice note: play, waveform, time.
 4. Section bar: sticky, one tab per section with its count. Follows the scroll and the voice; click to jump.
 5. Needs you: at most 3 decisions only the owner can make, acted on in place, actions centred in the row.

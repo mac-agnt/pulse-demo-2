@@ -40,7 +40,7 @@ The owner's morning brief is a top-bar tab in the Home group: Home, Brief, Dashb
 Page: `src/views/pages/brief/`. Seed data: `src/logic/briefData.js`. Design: `docs/superpowers/specs/2026-11-28-morning-brief-design.md`.
 
 - Re-skin it through `briefData.js` only. The sections are fixed, in this order: headline and voice note, Needs you, the five areas (`areas` ids `inbox`, `messages`, `money`, `customers`, `operations`), Agents overnight, All clear, and the rail (Coming up, Team, Read from). Reword or empty them; don't add new ones. The sticky section bar is built from them.
-- The top is the thirty-second read: one headline, at most 3 Needs you. The areas below can run long and should: every item says who, what happened (`text`), why it matters or what Pulse did (`note`), its source and at most one action. Numbers go in an area's `numbers`, never as tiles.
+- The top is the thirty-second read: one headline sentence under the greeting, at most 3 Needs you. Don't open the headline with a greeting or a verdict like "Good week"; the status chip carries the mood. The areas below can run long and should: every item says who, what happened (`text`), why it matters or what Pulse did (`note`), its source and at most one action. Numbers go in an area's `numbers`, never as tiles.
 - Every item names its source (a key of `BRIEF_SOURCES`). Use the owner's real name through `greetingName` in `PulseLogic.js`; the brief and Home both read it.
 - Make one Needs you item join two or more tools on one record (`joined`). That is the line that sells.
 - `sync` ties an item to the rest of Pulse: `inbox` is an `ITEMS` key, `approval` an Approvals id. Acting in the brief then updates the inbox, the Home pill and Agents › Approvals.

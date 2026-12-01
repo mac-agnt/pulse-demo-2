@@ -25,7 +25,7 @@ export const BRIEF = {
   readMins: 6,
   /* calm | watch | act: the chip beside the date */
   status: "watch",
-  headline: "Good week. Two things need you before lunch: the Munster order and the Ballincollig lease.",
+  headline: "Two things need you before lunch: the Munster order and the Ballincollig lease.",
 
   /* Needs you: at most three, the decisions only the owner can make.
      kind: decision | deadline | overdue | risk.
@@ -230,7 +230,7 @@ export const BRIEF = {
     lang: ["en-IE", "en-GB", "en-AU", "en-US"],
     rate: 1,
     script: [
-      {target:"headline", text:"Morning {owner}. Here's your brief for {today}. It's been a good week. Two things need you before lunch: the Munster order, and the Ballincollig lease."},
+      {target:"headline", text:"Good morning {owner}. Here's your brief for {today}. Two things need you before lunch: the Munster order, and the Ballincollig lease."},
       {target:"po", text:"First, the Munster purchase order. Fourteen thousand, two hundred and eighty euro. That's about four thousand over your sign-off, so it came to you. It covers {in:2}'s jobs at June prices."},
       {target:"lease", text:"Second, Ballincollig. The lease notice closes {in:2}. That depot brings in thirty-eight percent of counter revenue, and the rent is about four percent of that. The landlord emailed new terms last night."},
       {target:"dunne", text:"Then Dunne and Sons. They owe twenty-eight thousand, seventy-four days late, but they're still ordering every week. Liam rang last night asking to spread it out, so the instalment offer is drafted and waiting on you."},

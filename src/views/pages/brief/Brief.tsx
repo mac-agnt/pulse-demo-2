@@ -125,12 +125,12 @@ export default function Brief({ v }: { v: any }) {
               <span>COMPILED {D.compiledAt}</span>
               <span>{D.readMins} MIN READ</span>
             </div>
-            <p className="bf-hello">
-              Morning, <b>{owner}</b>.
-            </p>
-            <h1 className="bf-headline" data-say="headline" data-said={said("headline")}>
-              <span>{fill(D.headline)}</span>
+            <h1 className="bf-hello">
+              Good morning <b>{owner}</b>
             </h1>
+            <p className="bf-headline" data-say="headline" data-said={said("headline")}>
+              <span>{fill(D.headline)}</span>
+            </p>
             <VoiceNote voice={voice} bars={bars} />
           </header>
 
