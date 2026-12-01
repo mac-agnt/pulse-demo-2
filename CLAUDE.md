@@ -34,6 +34,20 @@ Work's tabs are Tasks, Canvas, Signatures, Calendar (`WORK_SECTIONS` in `data.js
 
 Re-skin all three through their data files, the same way as `data.js`. All three are frontend only: state lasts for the session (`usePersist`) and resets on reload.
 
+## Brief
+
+The owner's morning brief is a top-bar tab in the Home group: Home, Brief, Dashboard. Keep it between the two.
+Page: `src/views/pages/brief/`. Seed data: `src/logic/briefData.js`. Design: `docs/superpowers/specs/2026-11-28-morning-brief-design.md`.
+
+- Re-skin it through `briefData.js` only. The sections are fixed, in this order: headline and voice note, Needs you, the five areas (`areas` ids `inbox`, `messages`, `money`, `customers`, `operations`), Agents overnight, All clear, and the rail (Coming up, Team, Read from). Reword or empty them; don't add new ones. The sticky section bar is built from them.
+- The top is the thirty-second read: one headline, at most 3 Needs you. The areas below can run long and should: every item says who, what happened (`text`), why it matters or what Pulse did (`note`), its source and at most one action. Numbers go in an area's `numbers`, never as tiles.
+- Every item names its source (a key of `BRIEF_SOURCES`). Use the owner's real name through `greetingName` in `PulseLogic.js`; the brief and Home both read it.
+- Make one Needs you item join two or more tools on one record (`joined`). That is the line that sells.
+- `sync` ties an item to the rest of Pulse: `inbox` is an `ITEMS` key, `approval` an Approvals id. Acting in the brief then updates the inbox, the Home pill and Agents › Approvals.
+- Write `voice.script` for the ear: numbers the way people say them, one line per target id. Put the client's accent first in `voice.lang` (`en-IE` for Irish clients).
+- Use `{today}`, `{in:N}` and `{owner}` instead of fixed days or names, so the demo always reads as this morning.
+- Coming up reads the Work calendar seed (`calendarData.js`), so keep the two in step.
+
 ## Backgrounds
 
 Change them in `src/App.tsx`, one colour each:
@@ -51,4 +65,4 @@ That wipes the guards above. Don't run it on a customised copy.
 ## Before saying done
 
 - `npm run typecheck` passes.
-- Check Home, Dashboard and every Records tab in the browser: highlight on the right tab, Ontology first, Agents under Home, nothing extra in the Home centre.
+- Check Home, Brief, Dashboard and every Records tab in the browser: highlight on the right tab, Ontology first, Agents under Home, nothing extra in the Home centre.

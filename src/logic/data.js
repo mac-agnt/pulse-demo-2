@@ -32,7 +32,8 @@ const ICONS = {
   records:"M6.4 3.6h7.4l4.2 4.2v12.6H6.4V3.6Z M13.4 3.8v4.2h4.2 M9 12.4h6 M9 16h4",
   tree:"M4.5 6h5 M4.5 12h5 M4.5 18h5 M12.5 6h7 M12.5 12h7 M12.5 18h7",
   graph:"M7 7.4a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8Z M17.6 10.4a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8Z M9.4 21.4a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8Z M8.6 6.4l7.6 2.6 M15.8 11.4l-5.6 5.2",
-  bell:"M6 8.5a6 6 0 0 1 12 0c0 6.5 2.6 8.5 2.6 8.5H3.4S6 15 6 8.5Z M10.3 20.5a1.94 1.94 0 0 0 3.4 0"
+  bell:"M6 8.5a6 6 0 0 1 12 0c0 6.5 2.6 8.5 2.6 8.5H3.4S6 15 6 8.5Z M10.3 20.5a1.94 1.94 0 0 0 3.4 0",
+  brief:"M3.5 17.5h17 M7 17.5a5 5 0 0 1 10 0 M12 5v2.6 M5.4 9.9l1.8 1.3 M18.6 9.9l-1.8 1.3 M9 20.5h6"
 };
 
 /* Ontology stays first and is never removed (PulseLogic enforces this too). */
@@ -429,7 +430,7 @@ const DATA_EVENTS = [
 const PEOPLE_EVENTS = [
   ["Aoife approved a refund","€412 written off on INV-10233 after the parts dispute closed.","Aoife Nolan","Glanmire Mechanical","Pulse","completed"],
   ["Tom changed a booking","Thursday's depot visit moved to 11:00 to fit the delivery window.","Tom Walsh","Ballincollig depot","Pulse","completed"],
-  ["Mac assigned a task","Lease decision handed to himself, due Thursday.","Martin Kilbride","Ballincollig depot","Pulse","completed"],
+  ["Martin assigned a task","Lease decision handed to himself, due Thursday.","Martin Kilbride","Ballincollig depot","Pulse","completed"],
   ["Finance uploaded a report","August month-end close workbook, nine sheets.","Aoife Nolan","Head office","Pulse","completed"],
   ["Niamh edited customer details","Billing email corrected so reminders stop bouncing.","Niamh Cronin","Dunne & Sons Ltd","Pulse","completed"],
   ["Séamus completed a visit","Warranty callback closed — parts ordered on the spot.","Séamus Byrne","Fitzgerald Heating","Pulse","completed"],
@@ -529,6 +530,11 @@ const ANSWERS = {
     cols:["Visit","Organisation","When","Status"],
     rows:[["Boiler service","Casey Builders","Wed 09:00","scheduled"],["Survey","Ó Riain","Wed 14:00","scheduled"],["Depot check","Ballincollig","Thu 09:00","unassigned"]],
     actions:[["Assign the unassigned visit",1],["Open Site visits",0]]},
+  lease:{tool:"core_search", effect:"read",
+    text:"Renew, but not on the old terms. Ballincollig brings in 38% of counter revenue and rent is 4.1% of that, so the depot pays for itself. Seven of the eleven late jobs sit there because Van 04 is off the road: that is a fleet problem, not a site problem. Ask Hegarty Property for two years with a break at twelve months before the notice closes.",
+    cols:["Ballincollig","This year"],
+    rows:[["Share of counter revenue","38%"],["Rent as a share of that","4.1%"],["Late jobs at the depot","7 of 11"]],
+    actions:[["Draft the renewal email",1],["Open the lease",0]]},
   fallback:{tool:"core_search", effect:"read",
     text:"I can answer that from the records you have access to. Everything I reach goes through a registered tool with a declared permission — there is no SQL tool — and a record you may not see comes back as not found rather than forbidden.",
     actions:[["Show me what you can do",0]]}
@@ -607,6 +613,7 @@ function pickAnswer(q){
   if (/credit|limit|debtor|owe|outstanding|dunne/.test(s)) return ANSWERS.credit;
   if (/task|late|overdue|slip|work/.test(s)) return ANSWERS.jobs;
   if (/sync|xero|integration|token|fail|broke|health/.test(s)) return ANSWERS.sync;
+  if (/lease|renew|ballincollig/.test(s)) return ANSWERS.lease;
   return ANSWERS.fallback;
 }
 
@@ -917,7 +924,7 @@ const SCHEDULES = [
   {id:"s5", name:"Month-end close", cadence:"Last working day · 17:00", next:"Fri 17:00", owner:"Month-end close", on:true, day:4}
 ];
 
-const WIDGET_DEFS = [["inbox","Action inbox"],["work","My work"],["activity","Activity"],["kpi","Today's numbers"],["visits","Site visits"]];
+const WIDGET_DEFS = [["brief","Morning brief"],["inbox","Action inbox"],["work","My work"],["activity","Activity"],["kpi","Today's numbers"],["visits","Site visits"]];
 const WORK_WIDGETS = [
   {id:"queue", label:"My queue", value:"8", hint:"assigned to you", icon:"work", queue:"mine"},
   {id:"late", label:"Running late", value:"11", hint:"past their due date", icon:"health", queue:"overdue"},

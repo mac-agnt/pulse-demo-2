@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { arr, cat, css, txt } from "../../runtime/template";
+import BriefWidget from "./brief/BriefWidget";
 
 type Props = { v: any };
 
@@ -91,6 +92,7 @@ export default function HomeWidgetRail({ v }: Props) {
             </div>
           </>
         )}
+        {v.show?.brief && <BriefWidget v={v} />}
         {v.show?.inbox && (
           <>
             <div style={{"background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)","backdropFilter":"blur(20px) saturate(1.3)","boxShadow":"var(--card-shadow)","transition":"transform .28s var(--ease),border-color .24s var(--ease),box-shadow .28s var(--ease)","padding":"20px 22px 10px"}}>

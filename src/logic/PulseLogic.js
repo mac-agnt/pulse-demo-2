@@ -65,6 +65,7 @@ import {
   hexRGB,
   buildGraph
 } from "./data";
+import { BRIEF } from "./briefData";
 
 /* ── Locked layout ──────────────────────────────────────────────────────────
    These two rules hold for every client build, whatever data.js says:
@@ -102,13 +103,14 @@ export default class PulseLogic extends DCLogic {
             newRecOpen:false, newRecName:"", newRecTemplate:"Field sheet", newRecCat:"All",
             opsFilter:"all", opsOff:{}, opsOpen:null, opsScope:"week", opsDay:26, opsOrder:null, opsDrag:null,
             opsBuilderOpen:false, opsBuilderMode:"workflow", builderText:"", builderGenerated:false,
-            railOpen:true, barOpen:true, chatRailPinned:false, widgetEdit:false, widgets:["inbox","work","activity"],
+            railOpen:true, barOpen:true, chatRailPinned:false, widgetEdit:false, widgets:["brief","inbox","work","activity"],
             kpiEdit:false, kpiKeys:["revenue","cash","overdue","margin"],
             aspect:"sales", filterMenuOpen:false, customFilter:"", extraFilters:[],
             workWidget:"queue", miniOpen:false, miniThread:[], miniDraft:"", miniTab:"chat", miniTone:"plain", miniWorkOpen:"tasks",
             agents:AGENT_DEFS, agentId:"briefing", groupNames:{}, agentQuery:"", agentDraft:"", agentExtra:{},
             builderOpen:false, builderMode:"new", trained:false, training:false, trainPhase:0,
             briefThread:[], briefDraft:"", briefPicks:{},
+            briefingDone:{}, briefingAutoplay:false,
             agentSpec:{name:"", shape:"crown-pebble", tint:"#191c1f", persona:"", personality:"Straight-talking",
                    answer:"Short answers", context:["Organisations","Tasks"], skills:["Search records","Summarise activity"], tasks:[]} };
 
@@ -1357,6 +1359,9 @@ export default class PulseLogic extends DCLogic {
     }
     const st = this.state, page = st.page;
     const openKeys = ORDER.filter(k => !st.resolved[k]);
+    // Morning brief: an item is handled in the brief, or through the inbox item or approval it is tied to.
+    const briefOpen = BRIEF.needs.filter(n => !(st.briefingDone[n.id] || (n.sync
+      && ((n.sync.inbox && st.resolved[n.sync.inbox]) || (n.sync.approval && st.approved[n.sync.approval]))))).length;
 
     // Equal grid columns (width:max-content + 1fr) let a single thumb glide by
     // translateX(index * 100%) — no measurement, and identical motion everywhere.
@@ -1410,20 +1415,22 @@ export default class PulseLogic extends DCLogic {
         + "transform:translateX(" + (hov && !act ? "3px" : "0") + ");"
         + "transition:transform .5s cubic-bezier(.22,1.2,.36,1),font-weight .2s var(--ease)"
       : "display:none";
+    // Brief sits in Home's tab group, so Home stays lit in the rail while it is open.
+    const railPage = page === "Brief" ? "Home" : page;
     const nav = NAV.map((n, idx) => n.divider
       ? {isDivider:true, isItem:false}
       : {isItem:true, isDivider:false, label:n.label, hint: railOpen ? (n.hint || "") : "", d:ICONS[n.icon],
          dot: n.dot === true && openKeys.length > 0,
          dotStyle: "position:absolute;top:5px;" + (railOpen ? "left:30px" : "right:6px")
            + ";width:5px;height:5px;border-radius:50%;background:var(--accent)",
-         inlineStyle: inlineStyle(st.railHov === idx, n.page === page),
+         inlineStyle: inlineStyle(st.railHov === idx, n.page === railPage),
          hintStyle: "flex:none;font-family:" + MONO + ";font-size:9.5px;color:var(--faint);white-space:nowrap",
-         active: n.page === page,
-         railKey: n.page === page ? "active" : "idle",
-         glyphStyle: glyphStyle(n.page === page, st.hovered === idx || st.railHov === idx),
-         haloStyle: haloStyle(n.page === page, st.hovered === idx || st.railHov === idx),
-         drawStyle: drawStyle(n.page === page, st.hovered === idx || st.railHov === idx),
-         style: railStyle(n.page === page) + ";animation:railIn .42s var(--ease) " + (idx * 45) + "ms both",
+         active: n.page === railPage,
+         railKey: n.page === railPage ? "active" : "idle",
+         glyphStyle: glyphStyle(n.page === railPage, st.hovered === idx || st.railHov === idx),
+         haloStyle: haloStyle(n.page === railPage, st.hovered === idx || st.railHov === idx),
+         drawStyle: drawStyle(n.page === railPage, st.hovered === idx || st.railHov === idx),
+         style: railStyle(n.page === railPage) + ";animation:railIn .42s var(--ease) " + (idx * 45) + "ms both",
          enter: (e) => { if (!railOpen) this.hover(idx, n.label, n.hint || "", e); else this.setState({railHov:idx}); },
          leave: () => { if (this.state.railHov === idx) this.setState({railHov:null}); this.unhover(idx); },
          go: () => this.go(n.page)});
@@ -2975,6 +2982,8 @@ export default class PulseLogic extends DCLogic {
     const KITS = {
       Home: [
         {title:"Ask what changed today", meta:"Helios · briefing", icon:ICONS.helios, go: () => { clearInterval(this._t); this.setState({paletteOpen:false, query:"", page:"Home"}); this.ask("What changed today?"); }},
+        {title:"Read this morning's brief", meta:"Brief · " + (briefOpen ? briefOpen + " need you" : "all clear"), icon:ICONS.brief, go: jump("Brief")},
+        {title:"Listen to the brief", meta:"Brief · read aloud", icon:ICONS.brief, go: jump("Brief", {briefingAutoplay:true})},
         {title:"Action inbox", meta:openKeys.length + " waiting on you", icon:ICONS.inbox, go: jump("Home", {open:null})},
         {title:"Edit widgets", meta:"Rearrange the right rail", icon:ICONS.dash, go: jump("Home", {widgetEdit:true})},
         {title:"My work", meta:"Tasks due today", icon:ICONS.work, go: jump("Work", {queue:"mine"})}
@@ -3115,12 +3124,14 @@ export default class PulseLogic extends DCLogic {
         () => this.setState({workSection:s.id, opsOpen:null}), String(WORK_COUNTS[s.id])));
       contextHint = "WORK · " + workSec.label.toUpperCase();
       searchHint = "Search " + workSec.label.toLowerCase();
-    } else if (page === "Home" || page === "Dashboard"){
+    } else if (page === "Home" || page === "Brief" || page === "Dashboard"){
       contextNav = [
         seg("Home", page === "Home", () => this.go("Home")),
+        seg("Brief", page === "Brief", () => this.go("Brief"), briefOpen ? String(briefOpen) : ""),
         seg("Dashboard", page === "Dashboard", () => this.go("Dashboard"))
       ];
-      contextHint = page === "Home" ? "HELIOS · " + openKeys.length + " WAITING" : "CRM · " + areaLabel.toUpperCase();
+      contextHint = page === "Home" ? "HELIOS · " + openKeys.length + " WAITING"
+        : page === "Brief" ? "BRIEF · COMPILED " + BRIEF.compiledAt : "CRM · " + areaLabel.toUpperCase();
       searchHint = page === "Dashboard" ? "Search the dashboard" : "Search every record you can see";
     } else if (page === "Agents"){
       const onApprovals = st.agentsTab === "approvals";
@@ -3223,8 +3234,9 @@ export default class PulseLogic extends DCLogic {
       show: {
         inbox: st.widgets.indexOf("inbox") > -1, work: st.widgets.indexOf("work") > -1,
         activity: st.widgets.indexOf("activity") > -1, kpi: st.widgets.indexOf("kpi") > -1,
-        visits: st.widgets.indexOf("visits") > -1
+        visits: st.widgets.indexOf("visits") > -1, brief: st.widgets.indexOf("brief") > -1
       },
+      removeBrief: () => this.toggleIn("widgets", "brief"),
       removeInbox: () => this.toggleIn("widgets", "inbox"),
       removeWork: () => this.toggleIn("widgets", "work"),
       removeActivity: () => this.toggleIn("widgets", "activity"),
@@ -3738,7 +3750,7 @@ export default class PulseLogic extends DCLogic {
       miniEmpty: st.miniThread.length === 0,
       miniGreeting: (() => { const h = new Date().getHours();
         const g = h < 5 ? "Still up" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : h < 22 ? "Good evening" : "Still going";
-        return g + ", Mac"; })(),
+        return g + ", Martin"; })(),
       miniSuggestions: [
         {label:"What changed today?", run:() => this.askMini("What changed today?")},
         {label:"What needs my decision?", run:() => this.askMini("What needs my decision?")},
@@ -4223,7 +4235,7 @@ export default class PulseLogic extends DCLogic {
         }
         return this._greetPick;
       })(),
-      greetingName: "Mac",
+      greetingName: "Martin",
       flipUnits: this.buildFlipUnits(BODY, INK, LIME),
       enterSettings: (e) => this.hover("__settings", "Settings", "", e),
       leaveSettings: () => this.unhover("__settings"),
@@ -4234,6 +4246,22 @@ export default class PulseLogic extends DCLogic {
         style: labelStyle(st.hovered !== null, st.hoverTop)
       },
       isChat: page === "Home",
+      isBrief: page === "Brief",
+      /* Home › Brief. Acting on an item writes the inbox and approval it is tied to as well. */
+      brief: {
+        done: st.briefingDone, resolved: st.resolved, approved: st.approved, openCount: briefOpen,
+        markDone: (id, label, sync) => this.setState(prev => ({
+          briefingDone: Object.assign({}, prev.briefingDone, {[id]: label}),
+          resolved: sync && sync.inbox ? Object.assign({}, prev.resolved, {[sync.inbox]: true}) : prev.resolved,
+          approved: sync && sync.approval ? Object.assign({}, prev.approved, {[sync.approval]: true}) : prev.approved
+        })),
+        ask: (q) => this.ask(q),
+        openApproval: (id) => this.setState({workDoc:id, workDocTab:"work"}),
+        show: () => this.go("Brief"),
+        listen: () => { this.setState({briefingAutoplay:true}); this.go("Brief"); },
+        autoplay: !!st.briefingAutoplay,
+        clearAutoplay: () => this.setState({briefingAutoplay:false})
+      },
       isWork: page === "Work",
       isSettings: page === "Settings",
       admin: adminModel,
