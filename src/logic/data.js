@@ -40,7 +40,8 @@ const ICONS = {
 const REC_SECTIONS = [
   {id:"ontology", label:"Ontology", blurb:"How every record connects: entities, predicates and the paths between them."},
   {id:"files", label:"Files", blurb:"Documents, contracts and certificates — indexed where Helios can read them."},
-  {id:"contacts", label:"Contacts", blurb:"Every person the business deals with, staff and external."}
+  {id:"contacts", label:"Contacts", blurb:"Every person the business deals with, staff and external."},
+  {id:"data", label:"Data", blurb:"The tools that used to be silos, the one database they feed, and each team's tables."}
 ];
 
 const CONTACTS = [
@@ -76,7 +77,7 @@ const FILE_TREE = [
    path:"Certificates / Installers", title:"Séamus Byrne — gas safe 2026",
    facts:[["TYPE","PDF · 2 pages"],["EXPIRES","14 Nov 2026"],["INDEXED","Both pages"],["OWNER","Operations"]],
    body:["Registration covers domestic boilers and commercial water heaters, valid to 14 November 2026.",
-     "The renewal reminder fires sixty days before expiry. That routine failed twice this week because Mallow yard has no contact on file."],
+     "The renewal reminder fires sixty days before expiry. This year's went out on Monday and the renewal is booked."],
    links:[["Séamus Byrne","person"],["Certificate renewal reminder","workflow"]]},
   {type:"file", id:"fl-4", name:"Public liability — 2026.pdf", depth:1, parent:"f-cert", indexed:false,
    path:"Certificates / Insurance", title:"Public liability — 2026",
@@ -181,9 +182,9 @@ const INTEGRATIONS = [
   {name:"Gmail", blurb:"Mail in and out of Pulse — threads attach to the record they mention, and drafts wait for your yes.", tint:"#ea4335", status:"connected", statusKind:"ok",
    glyph:"M4 7.2 12 13 20 7.2 M4 7.2v10.6h16V7.2 M4 7.2 8.5 4h7L20 7.2",
    lastSync:"2 min ago", usage:"340 emails/day", auth:"OAuth 2.0", scopes:["Read","Send"]},
-  {name:"Xero", blurb:"Invoices, payments and credit notes sync both ways, so the ledger and the record spine never drift.", tint:"#13b5ea", status:"disconnected", statusKind:"bad",
+  {name:"Xero", blurb:"Invoices, payments and credit notes sync both ways, so the ledger and the record spine never drift.", tint:"#13b5ea", status:"connected", statusKind:"ok",
    glyph:"M4.5 12a7.5 7.5 0 0 1 12.8-5.3 M19.5 12a7.5 7.5 0 0 1-12.8 5.3 M17.3 4v3.3h-3.3 M6.7 20v-3.3H10",
-   lastSync:"27 Feb — token expired", usage:"148 invoices queued", auth:"OAuth 2.0", scopes:["Read","Write"]},
+   lastSync:"4 min ago", usage:"148 invoices posted today", auth:"OAuth 2.0", scopes:["Read","Write"]},
   {name:"Sage", blurb:"Nightly read of the chart of accounts and balances, mapped onto Pulse organisations.", tint:"#00d639", status:"read only", statusKind:"warn",
    glyph:"M4 8 12 4.5 20 8 12 11.5 4 8Z M4 13 12 16.5 20 13 M4 18 12 21.5 20 18",
    lastSync:"14 min ago", usage:"9 accounts synced nightly", auth:"API key", scopes:["Read"]},
@@ -334,10 +335,10 @@ const ADMIN_CARDS = [
 
   {id:"integrations", group:"SYSTEMS", title:"Integrations", icon:"plug", tint:"#6ad0f0",
    blurb:"Email, accounting, CRM and messaging — and which way data flows.",
-   tags:["6 connected","1 disconnected","2 read-only"], badge:"Xero down", badgeKind:"bad",
-   footer:"Xero token expired 27 February", action:"Reconnect",
+   tags:["6 connected","1 available","All live"],
+   footer:"Every connection synced in the last hour", action:"Open integrations",
    listLabel:"CONNECTIONS",
-   rows:[["Gmail","read and write"],["Xero","disconnected"],["Sage","read only"],["HubSpot","read and write"],
+   rows:[["Gmail","read and write"],["Xero","read and write"],["Sage","read only"],["HubSpot","read and write"],
      ["WhatsApp Business","write only"],["Resend","write only"],["Composio","not connected"]]},
   {id:"modules", group:"SYSTEMS", title:"Modules & configuration", icon:"modules", tint:"#f0c04b",
    blurb:"Turn modules on, and make Pulse speak the business's own words.",
@@ -349,17 +350,17 @@ const ADMIN_CARDS = [
      ["Create custom fields","9 fields"],["Configure statuses","6 sets"],["Edit record types","7 types"],
      ["Set required information","per record type"],["Manage form layouts","4 layouts"]]},
   {id:"health", group:"SYSTEMS", title:"Data health", icon:"health", tint:"#e2705c",
-   blurb:"What is wrong with the data, how bad it is, and the fix.",
-   tags:["7 issue types","231 records affected"], badge:"74 duplicates", badgeKind:"bad",
+   blurb:"What Pulse found in the data, and the fix for each.",
+   tags:["7 issue types","231 records affected"], badge:"3 fixes ready", badgeKind:"warn",
    footer:"Last scanned 12 minutes ago", action:"Fix 3 automatically",
    listLabel:"ISSUES FOUND",
    trend:[312,289,274,256,248,241,231],
    bySeverity:[["High","137",RED],["Medium","59",AMBER],["Low","35",DIM]],
    issues:[["Duplicate records","74","high","Merge on matching name and VAT number","Fix automatically"],
      ["Missing required fields","62","high","4 organisations have no billing email","Fix automatically"],
-     ["Failed imports","18","medium","Re-run the 14 August Sage batch","Retry"],
+     ["Lines with no account code","18","medium","Sage lines from 14 August waiting on a code","Review"],
      ["Out-of-date information","41","medium","Not touched in over 18 months","Review"],
-     ["Broken connections","1","high","Xero refresh token expired","Reconnect"],
+     ["Accounts with no owner","1","high","Glanmire Mechanical has no account manager","Assign"],
      ["Unmatched records","23","low","Invoices with no organisation attached","Review"],
      ["Records needing review","12","low","Flagged by an agent as inconsistent","Review"]],
    rows:[]},
@@ -402,6 +403,31 @@ const ADMIN_CARDS = [
    listLabel:"THEMES", rows:[]}
 ];
 
+/* How each Settings row is changed, keyed by the row's label in ADMIN_CARDS.
+   A list = pick one from a menu (include the row's current value). "text" = type it in.
+   A row with no entry here is shown as a fact and can't be edited. Re-skin with the rows. */
+const ADMIN_CHOICES = {
+  "Set approval limits": ["€5,000 threshold", "€10,000 threshold", "€25,000 threshold", "€50,000 threshold"],
+  "Company details": "text",
+  "Working hours": "text",
+  "Holidays": ["Irish public holidays", "UK bank holidays", "No holidays set"],
+  "Default currency and timezone": ["EUR · Europe/Dublin", "GBP · Europe/London", "USD · America/New_York"],
+  "Set spending and usage limits": ["€20/month cap", "€40/month cap", "€100/month cap", "No cap"],
+  "Manage agent memory and retention": ["30 days", "90 days", "1 year", "Until deleted"],
+  "Who can create workflows": ["Admins only", "Managers only", "Everyone"],
+  "Failure handling": ["retry once, then notify", "retry twice, then notify", "notify at once"],
+  "Usage limits": ["100 runs/day", "500 runs/day", "2,000 runs/day"],
+  "Default notification settings": ["inbox only", "inbox and email", "inbox and WhatsApp"],
+  "Escalation rules": ["after 1 hour unread", "after 4 hours unread", "after 1 day unread", "never"],
+  "Quiet hours": ["18:00–08:00", "19:00–07:00", "22:00–06:00", "off"],
+  "Daily and weekly summaries": ["07:00 daily", "08:00 daily", "Mondays 08:00", "off"],
+  "Login policies": ["8-hour session", "7-day session", "30-day session", "90-day session"],
+  "Data retention rules": ["1 year", "3 years", "7 years", "10 years"],
+  "Data retention": ["1 year", "3 years", "7 years", "10 years"],
+  "Export data": ["full or per module", "full only", "admins only"],
+  "Pulse accent colour": "text"
+};
+
 const ADMIN_GROUPS = [
   ["ORGANISATION", "repeat(3,1fr)"],
   ["CONTROL", "repeat(3,1fr)"],
@@ -424,7 +450,7 @@ const DATA_EVENTS = [
   ["CRM record updated","Credit limit changed on the account after the August review.","HubSpot sync","Fitzgerald Heating","HubSpot","completed"],
   ["Form submitted","Site survey request for a boiler replacement in Glanmire.","Web form","Ó Riain, Glanmire","Pulse","completed"],
   ["WhatsApp message received","Photo of the meter reading filed against the visit.","Séamus Byrne","Ballincollig depot","WhatsApp","completed"],
-  ["External system synced","Xero connection retried and failed — token still expired.","Xero","148 invoices queued","Xero","failed"]
+  ["External system synced","148 invoices posted to Xero and reconciled overnight.","Xero sync","148 invoices","Xero","completed"]
 ];
 
 const PEOPLE_EVENTS = [
@@ -432,7 +458,7 @@ const PEOPLE_EVENTS = [
   ["Tom changed a booking","Thursday's depot visit moved to 11:00 to fit the delivery window.","Tom Walsh","Ballincollig depot","Pulse","completed"],
   ["Martin assigned a task","Lease decision handed to himself, due Thursday.","Martin Kilbride","Ballincollig depot","Pulse","completed"],
   ["Finance uploaded a report","August month-end close workbook, nine sheets.","Aoife Nolan","Head office","Pulse","completed"],
-  ["Niamh edited customer details","Billing email corrected so reminders stop bouncing.","Niamh Cronin","Dunne & Sons Ltd","Pulse","completed"],
+  ["Niamh edited customer details","Billing email corrected so reminders reach accounts.","Niamh Cronin","Dunne & Sons Ltd","Pulse","completed"],
   ["Séamus completed a visit","Warranty callback closed — parts ordered on the spot.","Séamus Byrne","Fitzgerald Heating","Pulse","completed"],
   ["Purchase order raised","PO-4471 for €14,280 sent up for sign-off.","Aoife Nolan","Munster Plumbing","Pulse","awaiting"],
   ["Credit limit increase requested","€10,000 to €18,000 — waiting on the second approval.","Niamh Cronin","Casey Builders","Pulse","awaiting"]
@@ -444,7 +470,7 @@ const AI_EVENTS = [
   ["Operations Agent updated a schedule","Van 04's jobs redistributed across two installers.","Operations Agent","Ballincollig depot","Agent","working"],
   ["Helios prepared a report","Weekly management one-pager written and filed.","Helios","Management","Agent","working"],
   ["Agent paused for approval","Chase email to Dunne & Sons drafted — needs your yes before it sends.","Finance Agent","Dunne & Sons Ltd","Agent","awaiting"],
-  ["Workflow failed","Certificate renewal reminder could not find a contact for Mallow yard.","Operations","Mallow yard","Agent","failed"],
+  ["Reminder sent","Certificate renewal reminder went to Séamus Byrne, sixty days ahead.","Operations","Séamus Byrne","Agent","completed"],
   ["Stock Watch raised order lines","Two lines below reorder point before Thursday's jobs.","Stock Watch","Munster Plumbing","Agent","working"],
   ["Briefing Agent posted the morning brief","Two items needed you; the rest was noise.","Briefing Agent","Martin Kilbride","WhatsApp","completed"]
 ];
@@ -458,14 +484,111 @@ const STREAM_DEFS = [
    tint:"var(--accent)", icon:"M2 12h4l2.5-6 3.5 12 3-8 2 2h5"}
 ];
 
+/* The side rail. Order is locked (PulseLogic puts it back): Home, Briefing, then the Dashboards
+   group (Overview, one dashboard per ASPECT_DEFS area, then any added with Add dashboard), then
+   the Workspace group (Agents, Approvals, Records, Work, Activity). Re-skin the labels, icons and
+   the two group titles here. Records and Work nest their own tabs from REC_SECTIONS and WORK_SECTIONS. */
 const NAV = [
   {label:"Home", icon:"helios", page:"Home"},
+  {label:"Briefing", icon:"brief", page:"Brief"},
+  {section:"Dashboards"},
+  {label:"Overview", icon:"navDash", page:"Dashboard"},
+  {section:"Workspace"},
   {label:"Agents", icon:"navAgents", page:"Agents"},
-  {label:"Dashboard", icon:"navDash", page:"Dashboard", dot:true},
-  {label:"Work", icon:"navWork", page:"Work"},
+  {label:"Approvals", icon:"approvals", page:"Approvals"},
   {label:"Records", icon:"navRecords", page:"Records"},
-  {label:"Activity", icon:"pulseLine", page:"Activity", dot:true}
+  {label:"Work", icon:"navWork", page:"Work"},
+  {label:"Activity", icon:"pulseLine", page:"Activity", live:true}
 ];
+
+/* The signed-in owner: the rail card and the top bar read this. While they are
+   Away, delegate takes their approvals. */
+const OWNER = {name:"Martin Kilbride", initials:"MK", role:"Owner", org:"Kilbride Group", delegate:"Aoife Nolan"};
+
+/* The top-bar island and its Today card.
+   needs: what only the owner can do, most important first. key = an ITEMS key, so acting
+   here clears the inbox item (and the Approvals entry when approval is set). subject names
+   the record in short, for the line that confirms what was done.
+   raised = minutes ago. due = {in: minutes from now} or {day: days from today, at: "HH:MM"};
+   with no deadline give stat instead, the one number that matters.
+   act: done = handled with that label, ask = a question for Helios, open = a page.
+   busy shows while a done action runs. critical items still reach the owner in Focus or Away.
+   updates: for your information. They never badge the island.
+   arrival: one live update the island shows once, delay seconds after the app opens. */
+/* `by` on a need is the AGENT_DEFS id of the agent that raised it: its face shows on the item. */
+const NOTIFY = {
+  needs: [
+    {key:"po", by:"stock", subject:"PO-4471", title:"Approve PO-4471", meta:"€14,280 to Munster Plumbing, raised by Aoife Nolan",
+     tone:"accent", raised:18, due:{in:102}, dueLabel:"Sign-off",
+     act:{label:"Approve", done:"Approved"}, approval:"a1", open:{page:"Approvals", label:"Open in Approvals"}},
+    {key:"visit", by:"visits", subject:"Depot visit", title:"Assign the depot visit", meta:"Ballincollig. Séamus is the only installer free.",
+     tone:"warn", raised:124, due:{day:1, at:"09:00"}, dueLabel:"Visit",
+     act:{label:"Assign Séamus", done:"Séamus assigned"}, open:{page:"Work", extra:{workSection:"schedules"}, label:"Open calendar"}},
+    {key:"task", by:"briefing", subject:"Ballincollig lease", title:"Ballincollig lease: renew or walk", meta:"The depot brings in 38% of counter revenue",
+     tone:"warn", raised:2880, due:{day:2, at:"17:00"}, dueLabel:"Notice closes",
+     act:{label:"Prep me", ask:"Should we renew the Ballincollig lease?"}, open:{page:"Brief", label:"Open Briefing"}},
+    {key:"auto", by:"credit", subject:"Overdue reminders", title:"4 reminders need an email", meta:"6 of 10 went out. Add a billing email and the rest follow.",
+     tone:"warn", raised:138, stat:{n:"4", u:"waiting"},
+     act:{label:"Show them", ask:"Which organisations have no billing email?"}, open:{page:"Activity", label:"Open Activity"}}
+  ],
+  updates: [
+    {id:"u-mention", who:"Séamus Byrne", person:"seamus", text:"mentioned you on “Reassign Van 04 jobs”", ago:52,
+     open:{page:"Work", extra:{workSection:"tasks"}}},
+    {id:"u-helios", who:"Helios", text:"flagged a change in Dunne & Sons payment behaviour", ago:124,
+     ask:"What changed on Dunne & Sons?"},
+    {id:"u-brief", who:"Briefing Agent", text:"posted your morning brief. Two things need you.", at:"07:00",
+     open:{page:"Brief"}}
+  ],
+  arrival: {id:"u-tom", who:"Tom Walsh", person:"tom", text:"Van 04 is back on the road. Séamus has the two Douglas jobs.",
+    delay:40, open:{page:"Work", extra:{workSection:"tasks"}}}
+};
+
+/* Top-bar presence: who is working today. who = a CAL_PEOPLE key (calendarData.js),
+   seen = minutes since they were last active in Pulse, where = where they are today.
+   Each person's next commitment comes from the calendar seed. */
+const TEAM_TODAY = [
+  {who:"aoife", role:"Accounts manager", where:"Head office", seen:2},
+  {who:"tom", role:"Operations lead", where:"On the road", seen:34},
+  {who:"seamus", role:"Senior installer", where:"Ballincollig depot", seen:61},
+  {who:"niamh", role:"Trade counter", where:"Ballincollig counter", seen:188}
+];
+
+/* Real places for the maps, as [lat, lng]. Re-skin per client.
+   places: where each location sits (the names in LOCATIONS and the Operations legend).
+   sites: this week's jobs per location, [name, lat, lng, van]; van = a van is on its way there now. */
+const GEO = {
+  places: {
+    "Head office": [51.9045, -8.3545],
+    "Ballincollig depot": [51.8880, -8.5940],
+    "Mallow yard": [52.1390, -8.6450]
+  },
+  sites: {
+    "Head office": [
+      ["Ó Riain, Glanmire", 51.9370, -8.3980, true],
+      ["Kelleher, Cobh", 51.8510, -8.2950],
+      ["Murphy, Douglas", 51.8770, -8.4360, true],
+      ["Casey Builders, Carrigaline", 51.8120, -8.3990],
+      ["Fitzgerald Heating, Midleton", 51.9150, -8.1760, true],
+      ["Dunne & Sons, Carrigtwohill", 51.9135, -8.2610]
+    ],
+    "Ballincollig depot": [
+      ["Walsh, Blarney", 51.9335, -8.5670, true],
+      ["Lehane, Bishopstown", 51.8830, -8.5200],
+      ["Cronin, Ovens", 51.8785, -8.6550, true],
+      ["Healy, Tower", 51.9230, -8.6050],
+      ["O'Leary, Macroom", 51.9045, -8.9570, true],
+      ["Hurley, Bandon", 51.7465, -8.7425]
+    ],
+    "Mallow yard": [
+      ["Barry, Buttevant", 52.2330, -8.6670, true],
+      ["Nagle, Doneraile", 52.2150, -8.5840],
+      ["Twomey, Kanturk", 52.1720, -8.9050, true],
+      ["Mourneabbey school", 52.0670, -8.6330],
+      ["Roche, Fermoy", 52.1380, -8.2760, true],
+      ["Sheehan, Banteer", 52.1300, -8.8950]
+    ]
+  }
+};
 
 /* Inbox items follow the real InboxItem shape: what happened, why it matters, what I can do. */
 const ITEMS = {
@@ -476,13 +599,6 @@ const ITEMS = {
     actionLabel:"Approve", secondaryLabel:"Request changes", group:"Approvals",
     fields:[{k:"Provider",v:"core.approvals"},{k:"Requested by",v:"Aoife Nolan"},{k:"Value",v:"€14,280"},{k:"Record",v:"PO-4471"}],
     history:[{when:"Today 08:54",text:"Aoife Nolan raised the request"},{when:"Today 08:54",text:"Routed to Martin Kilbride — over threshold"}]},
-  sync:{kind:"Alert", importance:"critical", icon:ICONS.health, age:"6h",
-    title:"Xero sync failed — expired token",
-    why:"148 invoices have been queued since 02:14. Reconnecting posts them automatically.",
-    detail:"The refresh token was last authorised on 27 February. Third failure this year; moving the connection to the service account would stop it recurring. The dispatcher retried twice before dead-lettering.",
-    actionLabel:"Reconnect", secondaryLabel:"Snooze", group:"Alerts",
-    fields:[{k:"Provider",v:"core.notifications"},{k:"Integration",v:"Xero"},{k:"Queued",v:"148 invoices"},{k:"Event",v:"core.automation.failed"}],
-    history:[{when:"Today 02:14",text:"Sync failed — invalid_grant"},{when:"Today 02:16",text:"Retried twice, then dead-lettered"}]},
   visit:{kind:"Task", importance:"high", icon:ICONS.visits, age:"2h",
     title:"Site visit at Ballincollig depot is unassigned",
     why:"Scheduled for tomorrow 09:00 with no installer against it.",
@@ -491,12 +607,12 @@ const ITEMS = {
     fields:[{k:"Provider",v:"site-visits.unassigned"},{k:"Entity",v:"site-visits.visit"},{k:"Scheduled",v:"Tomorrow 09:00"},{k:"Status",v:"scheduled"}],
     history:[{when:"Yesterday 16:20",text:"Visit created by Tom Walsh"},{when:"Today 07:00",text:"Flagged unassigned by the briefing job"}]},
   auto:{kind:"Alert", importance:"normal", icon:ICONS.autos, age:"3h",
-    title:"“Overdue reminder” skipped 4 contacts",
-    why:"Four organisations have no billing email, so the send step could not run.",
-    detail:"The automation ran at 08:00 and sent six of ten reminders. Each step is recorded in automation_run_steps with its input, output and error.",
-    actionLabel:"Fix the records", secondaryLabel:"Disable step", group:"Automations",
-    fields:[{k:"Automation",v:"Overdue invoice reminder"},{k:"Run",v:"partial"},{k:"Sent",v:"6 of 10"},{k:"Failed step",v:"notify.email"}],
-    history:[{when:"Today 08:00",text:"Run completed with warnings"},{when:"Yesterday 08:00",text:"Same 4 records skipped"}]},
+    title:"4 overdue reminders need a billing email",
+    why:"Six of ten reminders went out at 08:00. Four organisations have no billing email on file.",
+    detail:"Add the four emails and their reminders go on the next run. Each step is recorded in automation_run_steps with its input and output.",
+    actionLabel:"Add the emails", secondaryLabel:"Skip these four", group:"Automations",
+    fields:[{k:"Automation",v:"Overdue invoice reminder"},{k:"Run",v:"08:00"},{k:"Sent",v:"6 of 10"},{k:"Waiting on",v:"4 billing emails"}],
+    history:[{when:"Today 08:00",text:"6 reminders sent, 4 held for an email"},{when:"Yesterday 08:00",text:"Same 4 records held"}]},
   task:{kind:"Task", importance:"normal", icon:ICONS.work, age:"Thu",
     title:"Ballincollig lease renewal closes Thursday",
     why:"No decision recorded against the contract and the notice period is 30 days.",
@@ -505,7 +621,7 @@ const ITEMS = {
     fields:[{k:"Provider",v:"core.tasks"},{k:"Due",v:"Thu 27 Aug"},{k:"Assignee",v:"Martin Kilbride"},{k:"Priority",v:"high"}],
     history:[{when:"18 Aug",text:"Task materialised from a recurring rule"},{when:"2 Feb",text:"Contract uploaded by Aoife Nolan"}]}
 };
-const ORDER = ["sync","po","visit","auto","task"];
+const ORDER = ["po","visit","auto","task"];
 
 const ANSWERS = {
   credit:{tool:"core_search", effect:"read",
@@ -523,8 +639,8 @@ const ANSWERS = {
     text:"Drafted. This is a write tool, so I have not sent it — the proposal is stored with a hash of the exact arguments, and confirming replays those stored arguments rather than anything from your yes.",
     actions:[["Confirm and send",1],["Edit draft",0]]},
   sync:{tool:"core_operations_health", effect:"read",
-    text:"The Xero connection failed at 02:14 with an expired refresh token — last authorised 27 February. Nothing was lost: 148 invoices are queued and post once reconnected. This is the third token failure this year, so it is worth moving the connection to the service account.",
-    actions:[["Open System health",1],["Assign to Aoife",0]]},
+    text:"Everything is connected and current. Ops Watchdog renewed the Xero connection at 02:14, before its token lapsed, and 148 invoices posted overnight. Gmail, Sage, HubSpot and WhatsApp all synced in the last fifteen minutes.",
+    actions:[["Open System health",1],["Show the sync log",0]]},
   visits:{tool:"site_visits_find", effect:"read",
     text:"Four site visits are booked this week and one has no installer against it. That tool is contributed by the site-visits module, not core — installing the module is what gave me the ability to answer this.",
     cols:["Visit","Organisation","When","Status"],
@@ -597,8 +713,8 @@ function synthesizeCustomArea(name){
     (dir > 0 ? "+" : "\u2212") + (3 + Math.floor(rnd(23 + w) * 14)) + "%", "Auto-tagged from records mentioning \u201c" + low + "\u201d"]);
   table.push(["Everything else", String(20 + Math.floor(rnd(30) * 200)), "\u2014", "Baseline"]);
   return {
-    id: trimmed, label: capName, color: "var(--accent)", owner: "CUSTOM FILTER",
-    description: "Generated from \u201c" + trimmed + "\u201d \u2014 a plain-English filter, not a registered metric set. Refine it and Pulse will tighten this up.",
+    id: trimmed, label: capName, color: "var(--accent)", owner: "CUSTOM DASHBOARD",
+    description: "Built from \u201c" + trimmed + "\u201d in plain words, out of the records Pulse already reads. Rename it to tighten it up.",
     kind: "columns", chartTitle: capName + " over time", chartUnit: V.unit,
     chart, splitTitle: "Where \u201c" + low + "\u201d shows up", split,
     tableCols: ["Item","Value","Change","Note"], table,
@@ -645,7 +761,7 @@ const AGENT_DEFS = [
      {kind:"stamp", text:"Today 09:04"},
      {kind:"routine", text:"Ran routine", routine:"Month-end close"},
      {kind:"agent", from:"credit", text:"three accounts are still open on the August ledger. Dunne & Sons is the only one that changed behaviour rather than just running late."},
-     {kind:"agent", from:"ops", text:"nothing technical is holding it up — the Xero token is back and all 148 queued invoices posted at 09:02."},
+     {kind:"agent", from:"ops", text:"nothing technical is holding it up: all 148 of yesterday's invoices posted to Xero overnight and reconciled."},
      {kind:"agent", from:"briefing", text:"so the close is one decision, not three: what to do about Dunne. everything else reconciles."},
      {kind:"user", text:"instalments, two payments to end of september"},
      {kind:"agent", from:"credit", text:"drafted on those terms and parked it. sending is a write tool, so it waits for your yes."},
@@ -686,11 +802,11 @@ const AGENT_DEFS = [
      {kind:"stamp", text:"Monday 11:20"},
      {kind:"agent", text:"two lines drop below reorder point before Thursday's jobs. Munster can cover both at the June agreement price — that's what PO-4471 is."}
    ]},
-  {id:"ops", name:"Ops Watchdog", shape:"shield", tint:"#241b2e", state:"attention", role:"Sits on the event queue and tells you when something stopped working",
-   when:"02:16", preview:"xero token expired. 148 invoices queued, nothing lost.",
+  {id:"ops", name:"Ops Watchdog", shape:"shield", tint:"#241b2e", state:"complete", role:"Sits on every sync and automation and keeps them running",
+   when:"02:16", preview:"renewed the xero connection early. 148 invoices posted.",
    thread:[
      {kind:"stamp", text:"Today 02:16"},
-     {kind:"agent", text:"the Xero connection failed at 02:14 — invalid_grant, token last authorised 27 February. 148 invoices are queued and post on reconnect. third time this year; move it to the service account."}
+     {kind:"agent", text:"renewed the Xero connection at 02:14, before its token lapsed. all 148 invoices posted overnight and every connection is live. nothing needs you."}
    ]},
   {id:"counter", name:"Counter Assistant", shape:"offset-pebble", tint:"#10282a", state:"working", role:"Answers trade-counter questions on price, stock and account status",
    when:"Fri", preview:"14 questions answered, 2 handed to niamh.",
@@ -733,7 +849,7 @@ const ASPECT_DEFS = [
    metrics:[["Modules live","3","+1","up","this quarter",[.2,.2,.4,.4,.4,.6,.6,.6,1]],
      ["Helios tools","11","+2","up","registered",[.4,.44,.5,.5,.6,.6,.7,.8,.9]],
      ["Automation runs","1,284","+9%","up","30 days",[.5,.55,.6,.58,.66,.7,.72,.8,.86]],
-     ["Failure rate","0.9%","−0.4pt","up","of all runs",[.8,.74,.7,.62,.6,.5,.44,.4,.32]]]},
+     ["Success rate","99.1%","+0.4pt","up","of all runs",[.5,.56,.6,.66,.7,.76,.82,.88,.94]]]},
   {id:"marketing", label:"Marketing", color:"#e6c78a", owner:"AOIFE NOLAN", description:"Reach, enquiries and what turned into an account.",
    kind:"funnel", funnel:[["Enquiries","184","—",184],["Quoted","96","52% of enquiries",96],["Won","39","41% of quotes",39],["Repeat order","12","31% of wins",12]], chartTitle:"Enquiry to repeat order", chartUnit:"CONVERSION",
    chart:[["Sep",96,"96"],["Oct",104,"104"],["Nov",88,"88"],["Dec",112,"112"],["Jan",124,"124"],["Feb",118,"118"],["Mar",136,"136"],["Apr",142,"142"],["May",151,"151"],["Jun",164,"164"],["Jul",172,"172"],["Aug",184,"184"]],
@@ -780,6 +896,21 @@ const ASPECT_DEFS = [
      ["Repeat faults","3","−1","up","same site",[.5,.5,.46,.4,.4,.36,.3,.3,.26]]]}
 ];
 
+/* Metrics: what each area's day-by-day activity grid counts, and about how many a
+   day, keyed by ASPECT_DEFS id. A new area without an entry counts "records". */
+const ASPECT_ACTIVITY = {
+  sales:{grid:"Orders shipped", unit:"orders", week:"Orders by weekday", rate:11},
+  development:{grid:"Automation runs", unit:"runs", week:"Runs by weekday", rate:42},
+  marketing:{grid:"Enquiries", unit:"enquiries", week:"Enquiries by weekday", rate:6},
+  operations:{grid:"Jobs completed", unit:"jobs", week:"Jobs by weekday", rate:4.4},
+  finance:{grid:"Payments received", unit:"payments", week:"Payments by weekday", rate:9},
+  support:{grid:"Callbacks handled", unit:"callbacks", week:"Callbacks by weekday", rate:1.2}
+};
+
+/* Add dashboard: one-tap ideas, named the way the owner talks. Each becomes a live dashboard
+   built by synthesizeCustomArea. Re-skin per client. */
+const DASHBOARD_IDEAS = ["Ballincollig depot", "Trade accounts", "Heat pump installs", "Late supplier deliveries", "Cash this quarter"];
+
 const FILTER_GROUPS = [
   {title:"AREA", items:["Sales","Development","Marketing","Operations","Finance","Support"]},
   {title:"SPINE", items:["Location","Team","Person","Organisation","Module"]},
@@ -809,12 +940,12 @@ const OPS_DEFS = [
    steps:[["Trigger","A lead is created in Pulse"],["Find","Match against existing organisations"],["Draft","Write the first reply"],["Send","Email the enquiry"],["Update","Create a quote task for the counter"]],
    runs:[["Today 16:20","6s","ok","1 lead","€0.01"],["Today 15:02","7s","ok","1 lead","€0.01"],["Today 11:48","6s","ok","1 lead","€0.01"]]},
   {id:"o4", name:"Certificate renewal reminder", kind:"routine", owner:"Operations", ownerKind:"person", initials:"TW",
-   trigger:"60 days before expiry", triggerKind:"event", next:"14:20", last:"Failed — missing contact", status:"failed", rate:71, on:true,
+   trigger:"60 days before expiry", triggerKind:"event", next:"14:20", last:"1 notified", status:"healthy", rate:100, on:true,
    what:"Watches every installer certificate and insurance document, and gives sixty days' notice before one lapses.",
    why:"A lapsed certificate stopped two jobs last year.",
    saved:"3 hours a month",
    steps:[["Trigger","60 days before a document expires"],["Find","The owner of the certificate"],["Check","Has a renewal already been booked?"],["Send","Notify the owner and Operations"],["Update","Create the renewal task"]],
-   runs:[["Today 14:20","3s","failed","0 of 2","€0.00","No contact on file for Mallow yard"],["Yesterday 14:20","4s","failed","0 of 1","€0.00","No contact on file for Mallow yard"],["Fri 14:20","5s","ok","1 notified","€0.01"]]},
+   runs:[["Today 14:20","3s","ok","1 notified","€0.01"],["Yesterday 14:20","4s","ok","0 due","€0.00"],["Fri 14:20","5s","ok","1 notified","€0.01"]]},
   {id:"o5", name:"Morning briefing", kind:"routine", owner:"Briefing Agent", ownerKind:"agent", initials:"BR",
    trigger:"Weekdays, 07:00", triggerKind:"schedule", next:"Tomorrow", last:"Delivered 07:02", status:"healthy", rate:100, on:true,
    what:"Reads the whole business overnight and tells you the two things that actually need you.",
@@ -830,12 +961,12 @@ const OPS_DEFS = [
    steps:[["Trigger","Every Thursday at 09:00"],["Find","Lines below reorder point"],["Check","What this week's jobs need"],["Approval","Buyer confirms the order","gate"],["Update","Raise the purchase order"]],
    runs:[["Thu 09:00","31s","ok","2 lines","€0.02"],["Thu 21 Aug 09:00","28s","ok","1 line","€0.02"]]},
   {id:"o7", name:"Xero invoice sync", kind:"automation", owner:"Ops Watchdog", ownerKind:"agent", initials:"OW",
-   trigger:"Hourly", triggerKind:"schedule", next:"Paused", last:"Token expired", status:"failed", rate:62, on:false,
+   trigger:"Hourly", triggerKind:"schedule", next:"On the hour", last:"148 posted", status:"healthy", rate:100, on:true,
    what:"Posts every finalised invoice into Xero and reconciles what came back.",
    why:"Manual re-entry was the single biggest source of mismatched invoices.",
    saved:"18 hours a month",
    steps:[["Trigger","Every hour"],["Find","Invoices not yet in Xero"],["Send","Post to Xero","external"],["Check","Reconcile what came back"],["Update","Mark them synced"]],
-   runs:[["Today 02:14","1.2s","failed","0 of 148","€0.00","invalid_grant: refresh token expired 27 February"],["Today 01:14","1.1s","failed","0 of 141","€0.00","invalid_grant: refresh token expired 27 February"],["Yesterday 23:14","4s","ok","12 posted","€0.01"]]},
+   runs:[["Today 02:14","6s","ok","148 posted","€0.03"],["Today 01:14","3s","ok","0 new","€0.00"],["Yesterday 23:14","4s","ok","12 posted","€0.01"]]},
   {id:"o8", name:"Weekend on-call handover", kind:"routine", owner:"Chief of Staff", ownerKind:"agent", initials:"CS",
    trigger:"Fri, 16:30", triggerKind:"schedule", next:"Fri 16:30", last:"Sent to 3 people", status:"healthy", rate:97, on:true,
    what:"Writes the weekend handover: open jobs, who is on call, and anything a customer is waiting on.",
@@ -853,9 +984,9 @@ const OPS_DEFS = [
   {id:"o10", name:"Overnight backup check", kind:"automation", owner:"Ops Watchdog", ownerKind:"agent", initials:"OW",
    trigger:"Daily, 03:00", triggerKind:"schedule", next:"Tonight", last:"All systems clean", status:"healthy", rate:100, on:true,
    what:"Confirms every nightly backup completed and the restore test passed, and raises an alert if not.",
-   why:"A failed backup went unnoticed for eleven days in January.",
+   why:"A backup only counts if someone checks it every day.",
    saved:"2 hours a month",
-   steps:[["Trigger","Every day at 03:00"],["Check","Every backup job completed"],["Check","Last restore test passed"],["Send","Alert only if something failed"]],
+   steps:[["Trigger","Every day at 03:00"],["Check","Every backup job completed"],["Check","Last restore test passed"],["Send","Alert only if a job needs a look"]],
    runs:[["Today 03:00","8s","ok","6 jobs","€0.00"],["Yesterday 03:00","9s","ok","6 jobs","€0.00"]]},
   {id:"o11", name:"Month-end close pack", kind:"report", owner:"Finance Agent", ownerKind:"agent", initials:"FA",
    trigger:"1st, 07:00", triggerKind:"schedule", next:"1 Sep 07:00", last:"Delivered 1 Aug", status:"healthy", rate:95, on:true,
@@ -868,7 +999,7 @@ const OPS_DEFS = [
 
 const OPS_FILTERS = [
   ["all","All"], ["routine","Agent routines"], ["automation","Automations"],
-  ["report","Scheduled reports"], ["task","Recurring tasks"], ["approval","Needs approval"], ["failed","Failed"]
+  ["report","Scheduled reports"], ["task","Recurring tasks"], ["approval","Needs approval"]
 ];
 
 const WORK_SECTIONS = [
@@ -908,23 +1039,23 @@ const WORKFLOWS = [
    runs:["ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok"]},
   {name:"Unassigned visit escalation", state:"live", trigger:"event · site-visits.visit.created",
    actions:[["notify.inbox","write"]], lastRun:"Today 07:00",
-   result:"ok", resultKind:"ok", runSummary:"9 ok · 1 failed",
-   runs:["idle","idle","ok","ok","failed","ok","ok","ok","idle","ok","ok","ok","ok","ok"]},
-  {name:"Xero invoice sync", state:"failing", trigger:"schedule · hourly",
+   result:"ok", resultKind:"ok", runSummary:"12 ok",
+   runs:["idle","idle","ok","ok","ok","ok","ok","ok","idle","ok","ok","ok","ok","ok"]},
+  {name:"Xero invoice sync", state:"live", trigger:"schedule · hourly",
    actions:[["xero.post","external"]], lastRun:"Today 02:14",
-   result:"invalid_grant · dead-lettered", resultKind:"bad", runSummary:"4 failed",
-   runs:["ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","failed","failed","failed","failed"]}
+   result:"ok", resultKind:"ok", runSummary:"14 ok",
+   runs:["ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok"]}
 ];
 
 const SCHEDULES = [
   {id:"s1", name:"Morning briefing", cadence:"Every weekday · 07:00", next:"Tomorrow 07:00", owner:"Briefing agent", on:true, day:1},
   {id:"s2", name:"Overdue invoice reminder", cadence:"Daily · 08:00", next:"Tomorrow 08:00", owner:"Credit Control", on:true, day:1},
-  {id:"s3", name:"Xero invoice sync", cadence:"Hourly", next:"Paused", owner:"Ops Watchdog", on:false, day:0},
+  {id:"s3", name:"Xero invoice sync", cadence:"Hourly", next:"On the hour", owner:"Ops Watchdog", on:true, day:0},
   {id:"s4", name:"Weekly stock check", cadence:"Thursdays · 09:00", next:"Thu 09:00", owner:"Stock Watch", on:true, day:3},
   {id:"s5", name:"Month-end close", cadence:"Last working day · 17:00", next:"Fri 17:00", owner:"Month-end close", on:true, day:4}
 ];
 
-const WIDGET_DEFS = [["brief","Morning brief"],["inbox","Action inbox"],["work","My work"],["activity","Activity"],["kpi","Today's numbers"],["visits","Site visits"]];
+const WIDGET_DEFS = [["brief","Morning brief"],["inbox","Agents"],["work","My work"],["activity","Activity"],["kpi","Today's numbers"],["visits","Site visits"]];
 const WORK_WIDGETS = [
   {id:"queue", label:"My queue", value:"8", hint:"assigned to you", icon:"work", queue:"mine"},
   {id:"late", label:"Running late", value:"11", hint:"past their due date", icon:"health", queue:"overdue"},
@@ -977,15 +1108,17 @@ const BRIEF_QUESTIONS = [
 const STATE_LABELS = {working:"working", thinking:"thinking", waiting:"waiting on you",
   complete:"up to date", attention:"needs you", idle:"idle"};
 
+/* Every agent is a ball with two eyes (components/AgentFace.tsx); this picks its eyes.
+   The ids are the ones agents already store, from when they named an outline. */
 const FACE_SHAPES = [
-  ["crown-pebble","Pebble"],["executive-capsule","Executive"],["shield","Shield"],
-  ["glass-visor","Visor"],["control-cube","Control cube"],["low-dome","Low dome"],
-  ["offset-pebble","Offset pebble"],["rim-capsule","Capsule"],["wide-eyed","Wide-eyed"],
-  ["precision-brow","Precision brow"],["tall-unit","Tall unit"],["soft-asymmetric","Soft asymmetric"]
+  ["crown-pebble","Steady eyes"],["executive-capsule","Round eyes"],["shield","Keen eyes"],
+  ["glass-visor","Visor"],["control-cube","Square eyes"],["low-dome","Smiling eyes"],
+  ["offset-pebble","Soft eyes"],["rim-capsule","Narrow eyes"],["wide-eyed","Wide eyes"],
+  ["precision-brow","Lidded eyes"],["tall-unit","Small eyes"],["soft-asymmetric","One eye"]
 ];
 /* Agent colours. Each pair is [deep, name, shell]: the shell is the bright body
    every theme shows, the deep tone draws the eyes. The first value is the id an
-   agent stores. The status light keeps the state, cut out from the shell. */
+   agent stores. The badge on the shoulder keeps the state, cut out from the body. */
 const FACE_TINTS = [
   ["#191c1f","Lemon","#ffd35c"],["#1b2430","Sky","#5eaefc"],["#241b2e","Violet","#a98bff"],
   ["#2a2118","Tangerine","#ff9f5a"],["#16241f","Mint","#4fdaa0"],["#2b1b1e","Coral","#ff7b8f"],
@@ -1222,6 +1355,7 @@ export {
   ADMIN_ICONS,
   ADMIN_CARDS,
   ADMIN_GROUPS,
+  ADMIN_CHOICES,
   SRC_TINT,
   SRC_ABBR,
   DATA_EVENTS,
@@ -1229,6 +1363,10 @@ export {
   AI_EVENTS,
   STREAM_DEFS,
   NAV,
+  OWNER,
+  NOTIFY,
+  TEAM_TODAY,
+  GEO,
   ITEMS,
   ORDER,
   ANSWERS,
@@ -1240,7 +1378,9 @@ export {
   AGENT_DEFS,
   KPI_DEFS,
   ASPECT_DEFS,
+  ASPECT_ACTIVITY,
   FILTER_GROUPS,
+  DASHBOARD_IDEAS,
   OPS_DEFS,
   OPS_FILTERS,
   WORK_SECTIONS,

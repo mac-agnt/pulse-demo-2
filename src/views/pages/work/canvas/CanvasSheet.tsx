@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { Btn } from "../../../../components/ui";
 import { Ico } from "../Ico";
 import { COLS, ROWS, PEOPLE, type Sheet, type SheetTab } from "./model";
 import { computeAll, display, keyOf, type Val } from "./formula";
@@ -174,7 +175,7 @@ export default function CanvasSheet({ sheet, update, live }: Props) {
   const width = (c: string) => tab.widths[c] ?? 112;
 
   return (
-    <div className="ws-card cv-sheet">
+    <div className="ui-card is-flush cv-sheet">
       <div className="cv-sheet-bar">
         <span className="cv-cellname">{multi ? keyOf(range.c1, range.r1) + ":" + keyOf(range.c2, range.r2) : selKey}</span>
         <span className="cv-fx">fx</span>
@@ -189,12 +190,14 @@ export default function CanvasSheet({ sheet, update, live }: Props) {
           placeholder="Type a value or a formula like =SUM(D2:D6)"
         />
         <div className="cv-sheet-tools">
-          <button className="ws-btn ws-btn-sm" onClick={autoSum} title="Sum the numbers above">
-            <span style={{ fontSize: 15, lineHeight: 1 }}>Σ</span> Sum
-          </button>
-          <button className="ws-btn ws-btn-sm ws-icon-btn" aria-pressed={tab.fmt[col] === "eur"} data-on={tab.fmt[col] === "eur" ? "1" : undefined} onClick={() => toggleFmt("eur")} title="Format as euro">€</button>
-          <button className="ws-btn ws-btn-sm ws-icon-btn" data-on={tab.fmt[col] === "pct" ? "1" : undefined} onClick={() => toggleFmt("pct")} title="Format as percent">%</button>
-          <button className="ws-btn ws-btn-sm ws-icon-btn" data-on={tab.bold.includes(sel.r) ? "1" : undefined} onClick={toggleBold} title="Bold row" style={{ fontWeight: 700 }}>B</button>
+          <Btn size="sm" onClick={autoSum} title="Sum the numbers above" icon={<span className="cv-sigma" aria-hidden="true">Σ</span>}>
+            Sum
+          </Btn>
+          <span className="cv-tool-group" role="group" aria-label="Format">
+            <Btn size="sm" className="cv-sq" on={tab.fmt[col] === "eur"} aria-pressed={tab.fmt[col] === "eur"} onClick={() => toggleFmt("eur")} title="Format as euro">€</Btn>
+            <Btn size="sm" className="cv-sq" on={tab.fmt[col] === "pct"} aria-pressed={tab.fmt[col] === "pct"} onClick={() => toggleFmt("pct")} title="Format as percent">%</Btn>
+            <Btn size="sm" className="cv-sq cv-bold" on={tab.bold.includes(sel.r)} aria-pressed={tab.bold.includes(sel.r)} onClick={toggleBold} title="Bold row">B</Btn>
+          </span>
         </div>
       </div>
 

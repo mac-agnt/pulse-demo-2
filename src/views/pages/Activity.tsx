@@ -1,478 +1,619 @@
-import { Fragment } from "react";
-import { arr, cat, css, txt } from "../../runtime/template";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import AgentFace from "../../components/AgentFace";
+import { ActorFace } from "../../components/agent";
+import { Avatar, Btn, Card, Chip, Empty, Menu, PageHead, SearchField, SectionHead, type MenuItem, type Tone } from "../../components/ui";
+import { smooth } from "./metrics/charts";
+import "../../styles/admin.css";
 
 type Props = { v: any };
 
-export default function Activity({ v }: Props) {
+/* Activity. A KPI row, the three live streams (data arriving, people acting,
+   agents working) and the audit trail underneath. The lens (Everything, People,
+   Agents, Needs attention) comes from the top-bar tabs and the KPI tiles, both
+   writing v.act through PulseLogic. Audit filters and export are local. */
+
+const list = (x: unknown): any[] => (Array.isArray(x) ? x : []);
+const sentence = (s: unknown) => {
+  const t = String(s ?? "").toLowerCase();
+  return (t.charAt(0).toUpperCase() + t.slice(1)).replace(/\bai\b/gi, "AI").replace(/\bid\b/gi, "ID");
+};
+const toneOfVar = (c: unknown): Tone => {
+  const s = String(c ?? "");
+  return s.includes("--bad") ? "bad" : s.includes("--warn") ? "warn" : s.includes("--ok") ? "ok" : s.includes("--accent") ? "accent" : "neutral";
+};
+const STATUS_TONE: Record<string, Tone> = { completed: "ok", working: "accent", failed: "bad", "awaiting approval": "warn" };
+const statusTone = (s: unknown): Tone => STATUS_TONE[String(s)] || "neutral";
+const AGENT_TONE: Record<string, Tone> = { working: "accent", complete: "neutral", waiting: "warn", thinking: "info", attention: "bad" };
+const PEOPLE_TONE: Record<string, Tone> = { "active now": "ok", "in a record": "info", idle: "neutral", away: "warn" };
+const widthOf = (style: unknown) => Number(/width:\s*([\d.]+)%/.exec(String(style ?? ""))?.[1] || 0);
+
+const DOWNLOAD = "M12 4v11 M7 10l5 5 5-5 M5 20h14";
+const ARROW = "M7 17 17 7 M8 7h9v9";
+const CHEVRON = "m6 9 6 6 6-6";
+const CLOCK = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 8v4l3 1.8";
+const CHECK = "m5 12.5 4.5 4.5L19 7.5";
+
+const Ico = ({ d, size = 14, sw = 1.9 }: { d: string; size?: number; sw?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+
+function download(name: string, rows: (string | number)[][]) {
+  const csv = rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ── live sparkline: a seeded series that slides one step left on each tick ─ */
+
+const hashOf = (s: string) => [...s].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+function rngOf(seed: number) {
+  let a = seed || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const SPARK_N = 16;
+const SW = 96;
+const SH = 34;
+const STEP = (SW - 4) / (SPARK_N - 1);
+const sy = (val: number) => 3 + (SH - 6) * (1 - val);
+
+function LiveSpark({ seed, live }: { seed: string; live: boolean }) {
+  const rand = useRef<(() => number) | null>(null);
+  if (!rand.current) rand.current = rngOf(hashOf(seed));
+  // Mean-reverting walk, so the line keeps moving without drifting off the card.
+  const walk = (prev: number) => Math.max(0.08, Math.min(0.94, prev + (rand.current!() - 0.47) * 0.26 + (0.56 - prev) * 0.14));
+  const [vals, setVals] = useState<number[]>(() => {
+    const out = [0.34 + rand.current!() * 0.16];
+    while (out.length < SPARK_N + 1) out.push(walk(out[out.length - 1]));
+    return out;
+  });
+  const [slide, setSlide] = useState(false);
+  useEffect(() => {
+    if (!live) return;
+    const id = window.setInterval(() => setSlide(true), 2600 + (hashOf(seed) % 1400));
+    return () => window.clearInterval(id);
+  }, [live, seed]);
+  useEffect(() => {
+    if (!slide) return;
+    const t = window.setTimeout(() => {
+      setVals((vs) => vs.slice(1).concat(walk(vs[vs.length - 1])));
+      setSlide(false);
+    }, 640);
+    return () => window.clearTimeout(t);
+  }, [slide]);
+  const clip = "sp" + useId().replace(/[^a-zA-Z0-9]/g, "");
+  const pts = vals.map((val, i) => [2 + i * STEP, sy(val)] as [number, number]);
+  const line = smooth(pts);
+  const area = `${line} L${pts[pts.length - 1][0].toFixed(1)},${SH} L${pts[0][0].toFixed(1)},${SH} Z`;
+  const tip = sy(slide ? vals[SPARK_N] : vals[SPARK_N - 1]);
+  const ease = "transform .62s cubic-bezier(.4,0,.2,1)";
+  return (
+    <svg className={live ? "ad-spark ad-spark-in is-live" : "ad-spark ad-spark-in"} viewBox={`0 0 ${SW} ${SH}`} aria-hidden="true">
+      <defs>
+        <clipPath id={clip}>
+          <rect x="0" y="-2" width={SW - 2} height={SH + 4} />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${clip})`}>
+        <g style={{ transform: slide ? `translateX(${-STEP}px)` : "none", transition: slide ? ease : "none" }}>
+          <path d={area} className="ad-spark-area" />
+          <path d={line} className="ad-spark-line" />
+        </g>
+      </g>
+      <g style={{ transform: `translate(${SW - 2}px, ${tip}px)`, transition: ease }}>
+        <circle r="5" className="ad-spark-ping" />
+        <circle r="2.6" className="ad-spark-dot" />
+      </g>
+    </svg>
+  );
+}
+
+/* ── KPI card ──────────────────────────────────────────────────────────── */
+
+function Kpi({ k, i, tone, live, onPick, on }: { k: any; i: number; tone: Tone; live: boolean; onPick?: () => void; on?: boolean }) {
+  const cls = ["ad-kpi", "is-" + tone, onPick && "is-click", on && "is-on"].filter(Boolean).join(" ");
+  const body = (
+    <>
+      <span className="ad-kpi-top">
+        <span>{k.label}</span>
+        {onPick && (
+          <span className="ad-kpi-go">
+            <Ico d={ARROW} size={12} sw={2.2} />
+          </span>
+        )}
+      </span>
+      <span className="ad-kpi-mid">
+        <b className="ad-kpi-value">{k.value}</b>
+        <LiveSpark seed={String(k.label)} live={live} />
+      </span>
+      <span className="ad-kpi-hint">{k.hint}</span>
+    </>
+  );
+  const style = { "--i": i } as CSSProperties;
+  return onPick ? (
+    <button type="button" className={cls} style={style} onClick={onPick} aria-pressed={!!on} title={on ? "Showing everything" : "Show only these"}>
+      {body}
+    </button>
+  ) : (
+    <div className={cls} style={style}>
+      {body}
+    </div>
+  );
+}
+
+/* ── keys that survive a new event arriving at the top ─────────────────── */
+
+function useStableKeys(sigs: string[]): string[] {
+  const mem = useRef<{ sigs: string[]; keys: string[]; n: number }>({ sigs: [], keys: [], n: 0 });
+  const prev = mem.current;
+  let n = prev.n;
+  let keys: string[] | null = null;
+  if (prev.sigs.length) {
+    for (let s = 0; s <= Math.min(4, sigs.length) && !keys; s++) {
+      const keep = sigs.length - s;
+      if (keep <= 0 || keep > prev.sigs.length) continue;
+      let same = true;
+      for (let j = 0; j < keep; j++) {
+        if (sigs[s + j] !== prev.sigs[j]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) {
+        const fresh: string[] = [];
+        for (let j = 0; j < s; j++) fresh.push("k" + n++);
+        keys = fresh.concat(prev.keys.slice(0, keep));
+      }
+    }
+  }
+  if (!keys) keys = sigs.map(() => "k" + n++);
+  const out = keys;
+  const next = n;
+  useLayoutEffect(() => {
+    mem.current = { sigs, keys: out, n: next };
+  });
+  return out;
+}
+
+/** Rows that stay but move (a new one landed above them) glide to their new place. */
+function useFlip(box: RefObject<HTMLElement>) {
+  const tops = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const root = box.current;
+    if (!root) return;
+    const reduce = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const next = new Map<string, number>();
+    root.querySelectorAll<HTMLElement>("[data-k]").forEach((el) => {
+      const k = el.dataset.k || "";
+      const top = el.offsetTop;
+      next.set(k, top);
+      const was = tops.current.get(k);
+      if (!reduce && was !== undefined && Math.abs(was - top) > 1 && typeof el.animate === "function") {
+        el.animate([{ transform: `translateY(${was - top}px)` }, { transform: "translateY(0)" }], { duration: 380, easing: "cubic-bezier(.2,.8,.2,1)" });
+      }
+    });
+    tops.current = next;
+  });
+}
+
+/* ── a live stream ─────────────────────────────────────────────────────── */
+
+function EventRow({ e, k, i }: { e: any; k: string; i: number }) {
+  const tone = statusTone(e.status);
+  const fresh = typeof e.style === "string" && e.style.includes("cardIn");
+  const pct = Math.max(0, Math.min(100, parseFloat(String(e.progress)) || 0));
+  return (
+    <button type="button" className={"ad-ev" + (fresh ? " is-fresh" : "") + (fresh && tone === "bad" ? " is-bad" : "")} data-k={k} style={{ "--i": i } as CSSProperties} onClick={e.open}>
+      <span className={"ad-ev-dot is-" + tone} aria-hidden="true" />
+      <span className="ad-ev-main">
+        <span className="ad-ev-top">
+          <b>{e.title}</b>
+          {e.showChip && <Chip tone={tone}>{e.status}</Chip>}
+          <span className="ad-ev-time">{e.short}</span>
+        </span>
+        <span className="ad-ev-note">{e.note}</span>
+        <span className="ad-ev-meta">
+          <ActorFace name={String(e.actor || "Pulse")} size={18} state={e.isWorking ? "working" : undefined} />
+          <span className="ad-ev-actor">{e.actor}</span>
+          <span className="ad-ev-rel">{e.rel}</span>
+          {e.isWorking && <span className="ad-ev-pct">{e.progress}</span>}
+          <span className="ad-src" style={{ color: e.srcTint }}>
+            {e.srcAbbr}
+          </span>
+        </span>
+        {e.isWorking && (
+          <span className="ad-ev-prog" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label={e.title}>
+            <i style={{ transform: `scaleX(${pct / 100})` }} />
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
+
+function Lane({ col, i }: { col: any; i: number }) {
+  const items = list(col.items);
+  const keys = useStableKeys(items.map((e) => `${e.title}|${e.actor}|${e.rel}`));
+  const body = useRef<HTMLDivElement>(null);
+  useFlip(body);
+  const live = col.state === "LIVE";
+  return (
+    <div className="ad-lane" onPointerEnter={col.enter} onPointerLeave={col.leave}>
+      <Card
+        pad={false}
+        style={{ "--i": i } as CSSProperties}
+        title={
+          <span className="ad-lane-title">
+            <span className="ad-lane-icon" style={{ color: col.tint }}>
+              <Ico d={col.icon} size={14} sw={1.8} />
+            </span>
+            <span>
+              <b>{col.title}</b>
+              <small>{col.sub}</small>
+            </span>
+          </span>
+        }
+        actions={
+          <span className={live ? "ad-live is-on" : "ad-live"} title={live ? "New events arrive here" : col.state === "HELD" ? "Held while you read" : "Live view paused"}>
+            <i />
+            {sentence(col.state)}
+          </span>
+        }
+      >
+        <div className="ad-lane-body" ref={body}>
+          {items.map((e, k) => (
+            <EventRow key={keys[k]} e={e} k={keys[k]} i={k} />
+          ))}
+          {col.empty && <Empty title="Nothing matching that filter" sub="Pick Everything in the top bar to see every stream." />}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/* ── rosters for the Agents and People lenses ──────────────────────────── */
+
+function AgentMate({ m, i }: { m: any; i: number }) {
+  return (
+    <button type="button" className="ui-card is-hover ad-mate" style={{ "--i": i } as CSSProperties} onClick={m.go}>
+      <span className="ad-mate-top">
+        <AgentFace shape={m.shape} state={m.state} tint={m.tint} size={"36"} />
+        <span className="ad-mate-who">
+          <b>{m.name}</b>
+          <small>{m.preview}</small>
+        </span>
+        <Chip tone={AGENT_TONE[m.state] || "neutral"} dot>
+          {m.stateLabel}
+        </Chip>
+      </span>
+      <span className="ad-mate-foot">
+        <span className="ui-bar">
+          <i>
+            <b style={{ width: widthOf(m.barStyle) + "%" }} />
+          </i>
+        </span>
+        <span className="ad-mate-num">
+          <b>{m.actions}</b>actions today
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function PersonMate({ p, i, onPick }: { p: any; i: number; onPick: () => void }) {
+  return (
+    <button type="button" className="ui-card is-hover ad-mate" style={{ "--i": i } as CSSProperties} onClick={onPick} title={"Show " + p.name + " in the audit trail"}>
+      <span className="ad-mate-top">
+        <Avatar name={String(p.name)} size={36} />
+        <span className="ad-mate-who">
+          <b>{p.name}</b>
+          <small>{p.role}</small>
+        </span>
+        <Chip tone={PEOPLE_TONE[p.stateLabel] || "neutral"} dot>
+          {p.stateLabel}
+        </Chip>
+      </span>
+      <span className="ad-mate-note">
+        <span>{p.preview}</span>
+        {p.waiting && <Chip tone="warn">{p.waitLabel}</Chip>}
+      </span>
+      <span className="ad-mate-foot">
+        <span className="ui-bar">
+          <i>
+            <b style={{ width: widthOf(p.barStyle) + "%" }} />
+          </i>
+        </span>
+        <span className="ad-mate-num">
+          <b>{p.actions}</b>actions today
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/* ── Needs attention: a triage queue, one job per row ──────────────────── */
+
+function Triage({ a }: { a: any }) {
+  const groups = list(a.triage).filter((g) => g.any);
+  const total = groups.reduce((n, g) => n + list(g.rows).length, 0);
   return (
     <>
-      <div style={{"width":"100%","maxWidth":"1280px","margin":"0 auto","boxSizing":"border-box","padding":"22px 32px 40px","animation":"pageIn .7s var(--ease) both"}}>
-        <div style={{"display":"flex","alignItems":"flex-end","gap":"18px","flexWrap":"wrap","padding":"20px 4px 20px"}}>
-          <div style={{"flex":"1","minWidth":"280px"}}>
-            <div style={{"fontFamily":"var(--mono)","fontSize":"9.5px","letterSpacing":"0.16em","color":"var(--faint)"}}>
-              {txt(v.act?.eyebrow)}
-            </div>
-            <h1 style={{"margin":"8px 0 0","fontSize":"38px","fontWeight":"500","letterSpacing":"-1.5px","lineHeight":"1"}}>
-              {txt(v.act?.heading)}
-            </h1>
-            <div style={{"fontSize":"14px","color":"var(--dim)","marginTop":"9px","maxWidth":"70ch","textWrap":"pretty"}}>
-              {txt(v.act?.subhead)}
-            </div>
-          </div>
-          <div style={{"display":"flex","gap":"8px"}}>
-            <button onClick={v.act?.togglePause} style={css(v.act?.pauseStyle)}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <path d={v.act?.pauseIcon} />
-              </svg>
-              {txt(v.act?.pauseLabel)}
-            </button>
-            <button className="ix10" style={{"height":"36px","display":"flex","alignItems":"center","gap":"8px","padding":"0 15px","background":"var(--chip)","border":"1px solid var(--chip-border)","borderRadius":"var(--r-ctl,9px)","fontSize":"13px","color":"var(--body)","cursor":"pointer","transition":"border-color .2s var(--ease),color .2s var(--ease)"}}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 3.5v11 M7.5 10 12 14.5 16.5 10 M4.5 19.5h15" />
-              </svg>
-              {"Export audit log"}
-            </button>
-          </div>
+      <SectionHead title={a.heading} meta={total ? `${total} open, oldest first` : undefined} />
+      {a.triageEmpty ? (
+        <Card>
+          <Empty icon={<Ico d={CHECK} size={18} sw={2.2} />} title="Nothing needs you" sub="No decisions are parked on you. The audit trail below still has everything." />
+        </Card>
+      ) : (
+        <div className="ad-tri-groups">
+          {groups.map((g, gi) => {
+            const tone: Tone = g.key === "failed" ? "bad" : "warn";
+            return (
+              <Card key={g.key} pad={false} title={sentence(g.label)} meta={g.blurb} actions={<Chip tone={tone} dot>{g.count}</Chip>} style={{ "--i": gi } as CSSProperties}>
+                {list(g.rows).map((r, i) => (
+                  <div key={`${r.title}|${r.actor}|${r.rel}`} className="ad-tri-row" style={{ "--i": i } as CSSProperties}>
+                    <span className={"ad-tri-dot is-" + tone} aria-hidden="true" />
+                    <div style={{ minWidth: 0 }}>
+                      <div className="ad-tri-top">
+                        <b>{r.title}</b>
+                        <Chip tone={tone}>{r.chip}</Chip>
+                        <span className="ad-tri-wait">{r.waited}</span>
+                      </div>
+                      <p className="ad-tri-note">{r.note}</p>
+                      <p className="ad-tri-why">{r.why}</p>
+                      <div className="ad-tri-who">
+                        <ActorFace name={String(r.actor || "Pulse")} size={20} />
+                        <span>{r.actor}</span>
+                        <i className="ad-dotsep" />
+                        <span>{r.rel}</span>
+                      </div>
+                    </div>
+                    <div className="ad-tri-act">
+                      <Btn variant="primary" size="sm" onClick={r.open}>
+                        {r.primary}
+                      </Btn>
+                      <Btn size="sm" onClick={r.open}>
+                        {r.secondary}
+                      </Btn>
+                    </div>
+                  </div>
+                ))}
+              </Card>
+            );
+          })}
         </div>
-        {v.act?.agentLens && (
-          <>
-            <div style={{"display":"grid","gridTemplateColumns":"repeat(4,minmax(0,1fr))","gap":"12px"}}>
-              {arr(v.act?.agentKpis).map((k: any, i57: number) => (
-                <Fragment key={i57}>
-                  <div style={css(k?.style)}>
-                    <div style={{"display":"flex","alignItems":"center","gap":"8px"}}>
-                      <span style={css(cat("width:7px;height:7px;border-radius:2px;background:", k?.dot))} />
-                      <span style={{"flex":"1","minWidth":"0","fontSize":"12.5px","color":"var(--dim)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                        {txt(k?.label)}
-                      </span>
-                    </div>
-                    <div style={css(cat("font-family:var(--mono);font-size:28px;font-weight:var(--fig-weight,inherit);letter-spacing:-1px;margin-top:10px;color:", k?.valueColor))}>
-                      {txt(k?.value)}
-                    </div>
-                    <div style={{"fontSize":"11.5px","color":"var(--faint)","marginTop":"6px"}}>
-                      {txt(k?.hint)}
-                    </div>
-                  </div>
-                </Fragment>
-              ))}
-            </div>
-            <div style={{"display":"flex","alignItems":"center","gap":"10px","marginTop":"22px","padding":"0 4px"}}>
-              <span style={{"fontFamily":"var(--mono)","fontSize":"9.5px","letterSpacing":"0.14em","color":"var(--faint)"}}>
-                {"THE ROSTER"}
-              </span>
-              <span style={{"flex":"1","height":"1px","background":"var(--border)"}} />
-            </div>
-            <div style={{"display":"grid","gridTemplateColumns":"repeat(auto-fill,minmax(300px,1fr))","gap":"9px","marginTop":"11px"}}>
-              {arr(v.act?.roster).map((a: any, i58: number) => (
-                <Fragment key={i58}>
-                  <button className="ixr" onClick={a?.go} style={css(a?.style)}>
-                    <div style={{"display":"flex","alignItems":"center","gap":"11px","width":"100%","minWidth":"0"}}>
-                      <AgentFace shape={a?.shape} state={a?.state} tint={a?.tint} size={"34"} />
-                      <span style={{"flex":"1","minWidth":"0","display":"block"}}>
-                        <span style={{"display":"flex","alignItems":"center","gap":"7px","minWidth":"0"}}>
-                          <span style={{"flex":"none","fontSize":"13.5px","fontWeight":"600","letterSpacing":"-.15px","color":"var(--ink)"}}>
-                            {txt(a?.name)}
-                          </span>
-                          <span style={css(a?.dotStyle)} />
-                          <span style={css(a?.stateStyle)}>
-                            {txt(a?.stateLabel)}
-                          </span>
-                        </span>
-                        <span style={{"display":"block","fontSize":"11.5px","color":"var(--dim)","marginTop":"3px","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                          {txt(a?.preview)}
-                        </span>
-                      </span>
-                      <span style={{"flex":"none","textAlign":"right"}}>
-                        <span style={{"display":"block","fontFamily":"var(--mono)","fontSize":"17px","fontWeight":"var(--fig-weight,inherit)","letterSpacing":"-.5px","color":"var(--ink)"}}>
-                          {txt(a?.actions)}
-                        </span>
-                        <span style={{"display":"block","fontFamily":"var(--mono)","fontSize":"8.5px","letterSpacing":"0.1em","color":"var(--faint)","marginTop":"1px"}}>
-                          {"ACTIONS"}
-                        </span>
-                      </span>
-                    </div>
-                    <div style={{"width":"100%","height":"2px","borderRadius":"2px","background":"var(--track)","overflow":"hidden"}}>
-                      <div style={css(a?.barStyle)} />
-                    </div>
-                  </button>
-                </Fragment>
-              ))}
-            </div>
-          </>
-        )}
-        {v.act?.peopleLens && (
-          <>
-            <div style={{"display":"grid","gridTemplateColumns":"repeat(4,minmax(0,1fr))","gap":"12px"}}>
-              {arr(v.act?.peopleKpis).map((k: any, i59: number) => (
-                <Fragment key={i59}>
-                  <div style={css(k?.style)}>
-                    <div style={{"display":"flex","alignItems":"center","gap":"8px"}}>
-                      <span style={css(cat("width:7px;height:7px;border-radius:2px;background:", k?.dot))} />
-                      <span style={{"flex":"1","minWidth":"0","fontSize":"12.5px","color":"var(--dim)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                        {txt(k?.label)}
-                      </span>
-                    </div>
-                    <div style={css(cat("font-family:var(--mono);font-size:28px;font-weight:var(--fig-weight,inherit);letter-spacing:-1px;margin-top:10px;color:", k?.valueColor))}>
-                      {txt(k?.value)}
-                    </div>
-                    <div style={{"fontSize":"11.5px","color":"var(--faint)","marginTop":"6px"}}>
-                      {txt(k?.hint)}
-                    </div>
-                  </div>
-                </Fragment>
-              ))}
-            </div>
-            <div style={{"display":"flex","alignItems":"center","gap":"10px","marginTop":"22px","padding":"0 4px"}}>
-              <span style={{"fontFamily":"var(--mono)","fontSize":"9.5px","letterSpacing":"0.14em","color":"var(--faint)"}}>
-                {"THE TEAM TODAY"}
-              </span>
-              <span style={{"flex":"1","height":"1px","background":"var(--border)"}} />
-            </div>
-            <div style={{"display":"grid","gridTemplateColumns":"repeat(auto-fill,minmax(300px,1fr))","gap":"9px","marginTop":"11px"}}>
-              {arr(v.act?.peopleRoster).map((p: any, i60: number) => (
-                <Fragment key={i60}>
-                  <button className="ixr" onClick={p?.go} style={css(p?.style)}>
-                    <div style={{"display":"flex","alignItems":"center","gap":"11px","width":"100%","minWidth":"0"}}>
-                      <span style={css(p?.avatarStyle)}>
-                        {txt(p?.initials)}
-                      </span>
-                      <span style={{"flex":"1","minWidth":"0","display":"block"}}>
-                        <span style={{"display":"flex","alignItems":"center","gap":"7px","minWidth":"0"}}>
-                          <span style={{"flex":"none","fontSize":"13.5px","fontWeight":"600","letterSpacing":"-.15px","color":"var(--ink)"}}>
-                            {txt(p?.name)}
-                          </span>
-                          <span style={css(p?.dotStyle)} />
-                          <span style={css(p?.stateStyle)}>
-                            {txt(p?.stateLabel)}
-                          </span>
-                        </span>
-                        <span style={{"display":"block","fontSize":"11.5px","color":"var(--dim)","marginTop":"3px","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                          {txt(p?.role)}
-                        </span>
-                      </span>
-                      <span style={{"flex":"none","textAlign":"right"}}>
-                        <span style={{"display":"block","fontFamily":"var(--mono)","fontSize":"17px","fontWeight":"var(--fig-weight,inherit)","letterSpacing":"-.5px","color":"var(--ink)"}}>
-                          {txt(p?.actions)}
-                        </span>
-                        <span style={{"display":"block","fontFamily":"var(--mono)","fontSize":"8.5px","letterSpacing":"0.1em","color":"var(--faint)","marginTop":"1px"}}>
-                          {"ACTIONS"}
-                        </span>
-                      </span>
-                    </div>
-                    <div style={{"display":"flex","alignItems":"center","gap":"8px","width":"100%","minWidth":"0"}}>
-                      <span style={{"flex":"1","minWidth":"0","fontSize":"11.5px","color":"var(--faint)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                        {txt(p?.preview)}
-                      </span>
-                      {p?.waiting && (
-                        <>
-                          <span style={{"flex":"none","padding":"2px 8px","borderRadius":"var(--chip-r,7px)","background":"var(--warn-soft)","color":"var(--warn)","fontSize":"10px","whiteSpace":"nowrap"}}>
-                            {txt(p?.waitLabel)}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    <div style={{"width":"100%","height":"2px","borderRadius":"2px","background":"var(--track)","overflow":"hidden"}}>
-                      <div style={css(p?.barStyle)} />
-                    </div>
-                  </button>
-                </Fragment>
-              ))}
-            </div>
-          </>
-        )}
-        {v.act?.attentionLens && (
-          <>
-            <div style={{"display":"grid","gridTemplateColumns":"repeat(4,minmax(0,1fr))","gap":"12px"}}>
-              {arr(v.act?.attentionKpis).map((k: any, i61: number) => (
-                <Fragment key={i61}>
-                  <div style={css(k?.style)}>
-                    <div style={{"display":"flex","alignItems":"center","gap":"8px"}}>
-                      <span style={css(cat("width:7px;height:7px;border-radius:2px;background:", k?.dot))} />
-                      <span style={{"flex":"1","minWidth":"0","fontSize":"12.5px","color":"var(--dim)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                        {txt(k?.label)}
-                      </span>
-                    </div>
-                    <div style={css(cat("font-family:var(--mono);font-size:28px;font-weight:var(--fig-weight,inherit);letter-spacing:-1px;margin-top:10px;color:", k?.valueColor))}>
-                      {txt(k?.value)}
-                    </div>
-                    <div style={{"fontSize":"11.5px","color":"var(--faint)","marginTop":"6px"}}>
-                      {txt(k?.hint)}
-                    </div>
-                  </div>
-                </Fragment>
-              ))}
-            </div>
-            {arr(v.act?.triage).map((g: any, i62: number) => (
-              <Fragment key={i62}>
-                {g?.any && (
-                  <>
-                    <div>
-                      <div style={{"display":"flex","alignItems":"center","gap":"10px","marginTop":"22px","padding":"0 4px"}}>
-                        <span style={css(g?.labelStyle)}>
-                          {txt(g?.label)}
-                        </span>
-                        <span style={{"fontSize":"11.5px","color":"var(--faint)"}}>
-                          {txt(g?.blurb)}
-                        </span>
-                        <span style={{"flex":"1","height":"1px","background":"var(--border)"}} />
-                        <span style={{"fontFamily":"var(--mono)","fontSize":"9.5px","color":"var(--faint)"}}>
-                          {txt(g?.count)}
-                        </span>
-                      </div>
-                      <div style={{"display":"flex","flexDirection":"column","gap":"9px","marginTop":"11px"}}>
-                        {arr(g?.rows).map((r: any, i63: number) => (
-                          <Fragment key={i63}>
-                            <div className="ixz" style={css(r?.style)}>
-                              <span style={css(r?.railStyle)} />
-                              <div style={{"display":"flex","alignItems":"center","gap":"9px","minWidth":"0"}}>
-                                <span style={{"flex":"1","minWidth":"0","fontSize":"14px","fontWeight":"600","letterSpacing":"-.2px","color":"var(--ink)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                                  {txt(r?.title)}
-                                </span>
-                                <span style={css(r?.chipStyle)}>
-                                  {txt(r?.chip)}
-                                </span>
-                                <span style={{"flex":"none","fontFamily":"var(--mono)","fontSize":"9.5px","color":"var(--faint)","whiteSpace":"nowrap"}}>
-                                  {txt(r?.waited)}
-                                </span>
-                              </div>
-                              <div style={{"fontSize":"12.5px","color":"var(--body)","lineHeight":"1.5","textWrap":"pretty"}}>
-                                {txt(r?.note)}
-                              </div>
-                              <div style={{"fontSize":"12px","color":"var(--faint)","lineHeight":"1.5"}}>
-                                {txt(r?.why)}
-                              </div>
-                              <div style={{"display":"flex","alignItems":"center","gap":"9px","flexWrap":"wrap","marginTop":"2px"}}>
-                                <button className="ixb" onClick={r?.open} style={css(r?.primaryStyle)}>
-                                  {txt(r?.primary)}
-                                </button>
-                                <button className="ix10" onClick={r?.open} style={{"flex":"none","height":"30px","padding":"0 13px","background":"var(--chip)","border":"1px solid var(--chip-border)","borderRadius":"var(--r-ctl,10px)","fontSize":"12.5px","color":"var(--body)","cursor":"pointer","transition":"border-color .2s var(--ease),color .2s var(--ease)"}}>
-                                  {txt(r?.secondary)}
-                                </button>
-                                <span style={{"flex":"1","minWidth":"20px"}} />
-                                <span style={{"fontSize":"11.5px","color":"var(--dim)"}}>
-                                  {txt(r?.actor)}
-                                </span>
-                                <span style={{"width":"3px","height":"3px","borderRadius":"2px","background":"var(--track)"}} />
-                                <span style={{"fontSize":"11.5px","color":"var(--faint)","paddingRight":"74px"}}>
-                                  {txt(r?.rel)}
-                                </span>
-                              </div>
-                            </div>
-                          </Fragment>
-                        ))}
-                      </div>
-                    </div>
-                  </>
-                )}
-              </Fragment>
-            ))}
-            {v.act?.triageEmpty && (
-              <>
-                <div style={{"marginTop":"14px","padding":"44px 18px","textAlign":"center","background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)"}}>
-                  <div style={{"fontSize":"15px","fontWeight":"600"}}>
-                    {"Nothing needs you"}
-                  </div>
-                  <div style={{"fontSize":"12.5px","color":"var(--faint)","marginTop":"6px"}}>
-                    {"No failures and no decisions parked. The audit trail below still has everything."}
-                  </div>
-                </div>
-              </>
-            )}
-          </>
-        )}
-        {v.act?.genericLens && (
-          <>
-            <div style={{"display":"grid","gridTemplateColumns":"repeat(4,1fr)","gap":"12px"}}>
-              {arr(v.act?.kpis).map((k: any, i64: number) => (
-                <Fragment key={i64}>
-                  <button onClick={k?.pick} style={css(k?.style)}>
-                    <div style={{"display":"flex","alignItems":"center","gap":"8px"}}>
-                      <span style={css(cat("width:7px;height:7px;border-radius:2px;background:", k?.dot))} />
-                      <span style={css(cat("flex:1;min-width:0;font-size:12.5px;color:", k?.labelColor, ";text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"))}>
-                        {txt(k?.label)}
-                      </span>
-                    </div>
-                    <div style={css(cat("font-family:var(--mono);font-size:28px;font-weight:var(--fig-weight,inherit);letter-spacing:-1px;margin-top:10px;text-align:left;color:", k?.valueColor))}>
-                      {txt(k?.value)}
-                    </div>
-                    <div style={css(cat("font-size:11.5px;color:", k?.hintColor, ";margin-top:6px;text-align:left"))}>
-                      {txt(k?.hint)}
-                    </div>
-                  </button>
-                </Fragment>
-              ))}
-            </div>
-          </>
-        )}
-        {v.act?.showLanes && (
-          <>
-            <div style={css(cat("display:grid;grid-template-columns:", v.act?.laneCols, ";gap:12px;margin-top:22px;align-items:start"))}>
-              {arr(v.act?.streams).map((col: any, i65: number) => (
-                <Fragment key={i65}>
-                  <div className="ixz" onPointerEnter={col?.enter} onPointerLeave={col?.leave} style={css(cat("background:var(--surface);border:1px solid var(--border);border-radius:var(--card-r,18px);backdrop-filter:blur(20px);box-shadow:var(--card-shadow);overflow:hidden;animation:glide .55s var(--ease) both;animation-delay:", col?.delay, ";transition:border-color .24s var(--ease)"))}>
-                    <div style={{"display":"flex","alignItems":"center","gap":"10px","padding":"16px 18px 14px","borderBottom":"1px solid var(--border)"}}>
-                      <span style={css(cat("width:26px;height:26px;flex:none;border-radius:var(--r-sm,9px);background:var(--chip);border:1px solid var(--chip-border);color:", col?.tint, ";display:flex;align-items:center;justify-content:center"))}>
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                          <path d={col?.icon} />
-                        </svg>
-                      </span>
-                      <div style={{"flex":"1","minWidth":"0"}}>
-                        <div style={{"fontSize":"13.5px","fontWeight":"600","letterSpacing":"-.1px"}}>
-                          {txt(col?.title)}
-                        </div>
-                        <div style={{"fontSize":"11px","color":"var(--faint)","marginTop":"2px"}}>
-                          {txt(col?.sub)}
-                        </div>
-                      </div>
-                      <span style={css(cat("font-family:var(--mono);font-size:9.5px;letter-spacing:0.1em;color:", col?.stateColor))}>
-                        {txt(col?.state)}
-                      </span>
-                    </div>
-                    <div style={{"padding":"8px 10px 12px","maxHeight":"520px","overflow":"hidden"}}>
-                      {arr(col?.items).map((e: any, i66: number) => (
-                        <Fragment key={i66}>
-                          <div onClick={e?.open} style={css(e?.style)}>
-                            <span style={css(cat("position:absolute;left:0;top:9px;bottom:9px;width:2px;border-radius:2px;background:", e?.rail, ";transition:background .3s var(--ease)"))} />
-                            <div style={{"display":"flex","alignItems":"center","gap":"8px","minWidth":"0"}}>
-                              <span style={css(cat("width:18px;height:18px;flex:none;border-radius:6px;background:var(--chip);border:1px solid var(--chip-border);color:", e?.srcTint, ";display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:7px;font-weight:600;letter-spacing:-.2px"))}>
-                                {txt(e?.srcAbbr)}
-                              </span>
-                              <span style={{"flex":"1","minWidth":"0","fontSize":"12.5px","fontWeight":"600","lineHeight":"1.3","letterSpacing":"-.15px","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                                {txt(e?.title)}
-                              </span>
-                              {e?.showChip && (
-                                <>
-                                  <span style={css(e?.statusStyle)}>
-                                    {txt(e?.status)}
-                                  </span>
-                                </>
-                              )}
-                              <span style={{"flex":"none","fontFamily":"var(--mono)","fontSize":"9px","color":"var(--faint)","whiteSpace":"nowrap"}}>
-                                {txt(e?.short)}
-                              </span>
-                            </div>
-                            <div style={{"fontSize":"11.5px","color":"var(--dim)","lineHeight":"1.45","marginTop":"5px","paddingLeft":"26px","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                              {txt(e?.note)}
-                            </div>
-                            <div style={{"display":"flex","alignItems":"center","gap":"6px","marginTop":"6px","paddingLeft":"26px","minWidth":"0"}}>
-                              <span style={{"flex":"none","maxWidth":"44%","fontSize":"10.5px","color":"var(--body)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                                {txt(e?.actor)}
-                              </span>
-                              <span style={{"flex":"none","width":"3px","height":"3px","borderRadius":"2px","background":"var(--track)"}} />
-                              <span style={{"flex":"1","minWidth":"0","fontSize":"10.5px","color":"var(--faint)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                                {txt(e?.rel)}
-                              </span>
-                              {e?.isWorking && (
-                                <>
-                                  <span style={css(cat("flex:none;font-family:var(--mono);font-size:9px;color:", e?.statusColor))}>
-                                    {txt(e?.progress)}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                            {e?.isWorking && (
-                              <>
-                                <div style={{"height":"2px","borderRadius":"2px","background":"var(--track)","overflow":"hidden","margin":"7px 0 0 26px"}}>
-                                  <div style={css(cat("height:2px;border-radius:var(--r-sm,9px);width:", e?.progress, ";background:", e?.statusColor, ";transition:width .3s linear"))} />
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        </Fragment>
-                      ))}
-                      {col?.empty && (
-                        <>
-                          <div style={{"padding":"34px 12px","textAlign":"center","fontSize":"12.5px","color":"var(--faint)"}}>
-                            {"Nothing matching that filter"}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </Fragment>
-              ))}
-            </div>
-          </>
-        )}
-        <div style={{"marginTop":"22px","background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)","backdropFilter":"blur(20px)","boxShadow":"var(--card-shadow)","overflow":"hidden"}}>
-          <div style={{"display":"flex","alignItems":"flex-start","gap":"14px","padding":"20px 24px 16px"}}>
-            <div style={{"flex":"1","minWidth":"0"}}>
-              <div style={{"fontSize":"15px","fontWeight":"600","letterSpacing":"-.2px"}}>
-                {"Audit trail"}
-              </div>
-              <div style={{"fontSize":"13px","color":"var(--dim)","marginTop":"5px"}}>
-                {txt(v.act?.auditCaption)}
-              </div>
-            </div>
-            <span style={{"flex":"none","display":"inline-flex","alignItems":"center","height":"24px","padding":"0 10px","borderRadius":"8px","background":"var(--chip)","border":"1px solid var(--chip-border)","fontSize":"11.5px","fontWeight":"500","color":"var(--body)"}}>
-              {txt(v.act?.auditBadge)}
-            </span>
-          </div>
-          <div style={{"display":"flex","flexWrap":"wrap","alignItems":"center","gap":"8px","padding":"0 24px 16px"}}>
-            <div style={{"flex":"1","minWidth":"220px","display":"flex","alignItems":"center","gap":"9px","height":"34px","padding":"0 13px","background":"var(--chip)","border":"1px solid var(--chip-border)","borderRadius":"var(--r-md,12px)"}}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--faint)" strokeWidth="1.9" strokeLinecap="round" style={{"flex":"none"}}>
-                <path d="m21 21-4.3-4.3 M17 11a6 6 0 1 1-12 0 6 6 0 0 1 12 0" />
-              </svg>
-              <input value={v.act?.query ?? ""} onChange={v.act?.setQuery} placeholder="Search every event, person, record or system" style={{"flex":"1","minWidth":"0","border":"0","outline":"0","background":"none","fontSize":"13px"}} />
-            </div>
-            {arr(v.act?.auditFilters).map((fl: any, i67: number) => (
-              <Fragment key={i67}>
-                <button onClick={fl?.pick} style={css(fl?.style)}>
-                  {txt(fl?.label)}
-                  {"\n"}
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" style={{"flex":"none","opacity":".5"}}>
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </button>
-              </Fragment>
-            ))}
-          </div>
-          <div style={{"display":"grid","gridTemplateColumns":"1.1fr 1.7fr 1fr 1fr .8fr .7fr","borderTop":"1px solid var(--border)","background":"var(--surface-faint)"}}>
-            {arr(v.act?.auditCols).map((c: any, i68: number) => (
-              <Fragment key={i68}>
-                <div style={{"padding":"10px 20px","fontSize":"11.5px","fontWeight":"500","color":"var(--faint)"}}>
-                  {txt(c)}
-                </div>
-              </Fragment>
-            ))}
-          </div>
-          {arr(v.act?.audit).map((r: any, i69: number) => (
-            <Fragment key={i69}>
-              <div className="ix11" onClick={r?.open} style={{"display":"grid","gridTemplateColumns":"1.1fr 1.7fr 1fr 1fr .8fr .7fr","borderTop":"1px solid var(--border)","cursor":"pointer","transition":"background .2s var(--ease)"}}>
-                <div style={{"display":"flex","alignItems":"center","padding":"12px 20px","minWidth":"0","fontFamily":"var(--mono)","fontSize":"11.5px","color":"var(--dim)"}}>
-                  {txt(r?.when)}
-                </div>
-                <div style={{"display":"flex","alignItems":"center","padding":"12px 20px","minWidth":"0","fontSize":"13px","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                  {txt(r?.title)}
-                </div>
-                <div style={{"display":"flex","alignItems":"center","padding":"12px 20px","minWidth":"0","fontSize":"12.5px","color":"var(--dim)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                  {txt(r?.actor)}
-                </div>
-                <div style={{"display":"flex","alignItems":"center","padding":"12px 20px","minWidth":"0","fontSize":"12.5px","color":"var(--dim)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                  {txt(r?.rel)}
-                </div>
-                <div style={{"display":"flex","alignItems":"center","padding":"12px 20px","minWidth":"0","fontSize":"12.5px","color":"var(--dim)"}}>
-                  {txt(r?.src)}
-                </div>
-                <div style={{"display":"flex","alignItems":"center","padding":"12px 20px","minWidth":"0"}}>
-                  <span style={css(r?.statusStyle)}>
-                    {txt(r?.status)}
-                  </span>
-                </div>
-              </div>
-            </Fragment>
-          ))}
-          <div style={{"display":"flex","alignItems":"center","gap":"10px","padding":"12px 24px","borderTop":"1px solid var(--border)","background":"var(--surface-faint)"}}>
-            <span style={{"flex":"1","fontSize":"12px","color":"var(--faint)"}}>
-              {txt(v.act?.auditFooter)}
-            </span>
-            <span style={{"fontSize":"12px","color":"var(--faint)"}}>
-              {"Newest first"}
-            </span>
-          </div>
-        </div>
-      </div>
+      )}
     </>
+  );
+}
+
+/* ── the page ──────────────────────────────────────────────────────────── */
+
+type FilterKey = "who" | "sys" | "type" | "status";
+const FILTER_OF: Record<string, FilterKey> = { Anyone: "who", "Any system": "sys", "Any type": "type", "Any status": "status" };
+
+export default function Activity({ v }: Props) {
+  const a = v.act || {};
+  const streams = list(a.streams);
+  const paused = streams.some((c) => c.state === "PAUSED") || /^resume/i.test(String(a.pauseLabel || ""));
+  const kpis = a.genericLens ? list(a.kpis) : a.agentLens ? list(a.agentKpis) : a.peopleLens ? list(a.peopleKpis) : list(a.attentionKpis);
+  const auditRef = useRef<HTMLDivElement>(null);
+
+  // Audit filters, kept on the page. Event type reads off the stream an event sits in.
+  const [flt, setFlt] = useState<Partial<Record<FilterKey, string>>>({});
+  const streamOf = new Map<string, string>();
+  streams.forEach((c) => list(c.items).forEach((e) => streamOf.set(`${e.title}|${e.actor}|${e.rel}`, String(c.title))));
+  const valueOf = (key: FilterKey, r: any): string =>
+    key === "who" ? r.actor : key === "sys" ? r.src : key === "status" ? r.status : streamOf.get(`${r.title}|${r.actor}|${r.rel}`) || "Other";
+  const audit = list(a.audit);
+  const active = (Object.keys(flt) as FilterKey[]).filter((k) => flt[k]);
+  const rows = audit.filter((r) => active.every((k) => valueOf(k, r) === flt[k]));
+  const rowKeys = useStableKeys(rows.map((r) => `${r.when}|${r.title}|${r.actor}`));
+  const tableRef = useRef<HTMLDivElement>(null);
+  useFlip(tableRef);
+
+  const cols = list(a.auditCols).map(String);
+  const exportCsv = () =>
+    download("audit-log.csv", [cols.length ? cols : ["Time", "Event", "Person or agent", "Related record", "Source", "Status"], ...rows.map((r) => [r.when, r.title, r.actor, r.rel, r.src, r.status])]);
+
+  const showPerson = (name: string) => {
+    setFlt({ who: name });
+    window.requestAnimationFrame(() => auditRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+
+  const kpiTone = (k: any): Tone => {
+    const t = toneOfVar(k.dot);
+    return t === "bad" ? (a.genericLens ? "warn" : "bad") : t === "warn" ? "warn" : "accent";
+  };
+
+  const filterMenu = (f: any) => {
+    const key = FILTER_OF[String(f.label)];
+    if (!key) {
+      return (
+        <span key={f.label} className="ad-range" title="Every event in this session falls inside this window">
+          <Ico d={CLOCK} size={13} />
+          {f.label}
+        </span>
+      );
+    }
+    const seen: string[] = [];
+    audit.forEach((r) => {
+      const val = valueOf(key, r);
+      if (val && !seen.includes(val)) seen.push(val);
+    });
+    const cur = flt[key];
+    if (cur && !seen.includes(cur)) seen.unshift(cur);
+    const items: MenuItem[] = [
+      { label: String(f.label), icon: !cur ? <Ico d={CHECK} size={12} sw={2.4} /> : undefined, onSelect: () => setFlt((x) => ({ ...x, [key]: undefined })) },
+      "divider",
+      ...seen.map((val) => ({
+        label: key === "status" ? sentence(val) : val,
+        icon: cur === val ? <Ico d={CHECK} size={12} sw={2.4} /> : undefined,
+        onSelect: () => {
+          f.pick?.();
+          setFlt((x) => ({ ...x, [key]: val }));
+        },
+      })),
+    ];
+    return (
+      <Menu
+        key={f.label}
+        label={String(f.label)}
+        items={items}
+        trigger={(open, toggle) => (
+          <button type="button" className={cur ? "ad-filter is-set" : "ad-filter"} aria-expanded={open} aria-haspopup="menu" onClick={toggle}>
+            {cur ? (key === "status" ? sentence(cur) : cur) : f.label}
+            <svg className="ad-chev" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <path d={CHEVRON} />
+            </svg>
+          </button>
+        )}
+      />
+    );
+  };
+
+  return (
+    <div className="ui-page ad-activity">
+      <PageHead
+        title="Activity"
+        sub={a.subhead}
+        actions={
+          <>
+            <Btn on={paused} aria-pressed={paused} icon={<Ico d={a.pauseIcon || "M9 5.5v13 M15 5.5v13"} />} onClick={a.togglePause}>
+              {a.pauseLabel}
+            </Btn>
+            <Btn variant="solid" icon={<Ico d={DOWNLOAD} sw={2} />} onClick={exportCsv}>
+              Export audit log
+            </Btn>
+          </>
+        }
+      />
+
+      <section className="ad-kpis" aria-label="Activity at a glance">
+        {kpis.map((k, i) => (
+          <Kpi key={a.genericLens ? "all:" + k.label : k.label} k={k} i={i} tone={kpiTone(k)} live={!paused} onPick={a.genericLens ? k.pick : undefined} on={a.genericLens && k.valueColor === "var(--on-accent)"} />
+        ))}
+      </section>
+
+      {a.agentLens && (
+        <>
+          <SectionHead title={a.heading} meta={`${list(a.roster).length} agents, busiest first`} />
+          <div className="ad-roster">
+            {list(a.roster).map((m, i) => (
+              <AgentMate key={m.name} m={m} i={i} />
+            ))}
+          </div>
+        </>
+      )}
+
+      {a.peopleLens && (
+        <>
+          <SectionHead title={a.heading} meta="Most active first. Pick someone to see their trail." />
+          <div className="ad-roster">
+            {list(a.peopleRoster).map((p, i) => (
+              <PersonMate key={p.name} p={p} i={i} onPick={() => showPerson(String(p.name))} />
+            ))}
+          </div>
+        </>
+      )}
+
+      {a.attentionLens && <Triage a={a} />}
+
+      {a.showLanes && (
+        <>
+          <SectionHead title={a.genericLens ? a.heading : "Live events"} meta="Hover a stream to hold it while you read." />
+          <div className="ad-lanes" style={{ "--n": Math.max(1, streams.length) } as CSSProperties}>
+            {streams.map((col, i) => (
+              <Lane key={col.title} col={col} i={i} />
+            ))}
+          </div>
+        </>
+      )}
+
+      <div ref={auditRef} style={{ scrollMarginTop: 16 }}>
+        <SectionHead title="Audit trail" meta={a.auditCaption} actions={<Chip>{active.length ? `${rows.length} shown` : a.auditBadge}</Chip>} />
+      </div>
+      <Card pad={false} className="ad-audit">
+        <div className="ad-tools">
+          <SearchField value={a.query ?? ""} onChange={(s) => a.setQuery?.({ target: { value: s } })} placeholder="Search every event, person, record or system" />
+          {list(a.auditFilters).map(filterMenu)}
+          {active.length > 0 && (
+            <Btn variant="ghost" size="sm" onClick={() => setFlt({})}>
+              Clear filters
+            </Btn>
+          )}
+        </div>
+        <div ref={tableRef} className="ui-table" style={{ "--cols": "88px minmax(0,1.6fr) minmax(0,1.1fr) minmax(0,1fr) 92px 150px" } as CSSProperties}>
+          <div className="ui-tr is-head">
+            {cols.map((c, i) => (
+              <span key={c} className={i >= 2 && i <= 4 ? "ad-hide-sm" : i === 0 ? "ad-hide-xs" : undefined}>
+                {c}
+              </span>
+            ))}
+          </div>
+          {rows.map((r, i) => (
+            <div
+              key={rowKeys[i]}
+              data-k={rowKeys[i]}
+              className="ui-tr is-click"
+              style={{ "--i": i } as CSSProperties}
+              role="button"
+              tabIndex={0}
+              onClick={r.open}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  r.open?.();
+                }
+              }}
+            >
+              <span className="ui-td ad-time ad-hide-xs">{r.when}</span>
+              <span className="ui-td ad-strong">{r.title}</span>
+              <span className="ui-td ad-hide-sm">
+                <span className="ui-who">
+                  <ActorFace name={String(r.actor || "Pulse")} size={24} />
+                  <span>
+                    <b>{r.actor}</b>
+                  </span>
+                </span>
+              </span>
+              <span className="ui-td ad-hide-sm">{r.rel}</span>
+              <span className="ui-td ad-hide-sm">{r.src}</span>
+              <span className="ui-td">
+                <Chip tone={statusTone(r.status)} dot>
+                  {r.status}
+                </Chip>
+              </span>
+            </div>
+          ))}
+        </div>
+        {rows.length === 0 && (
+          <Empty
+            title="No events match"
+            sub={active.length ? "Nothing in the latest events fits these filters." : "Nothing matches that search yet."}
+            action={
+              active.length ? (
+                <Btn size="sm" onClick={() => setFlt({})}>
+                  Clear filters
+                </Btn>
+              ) : undefined
+            }
+          />
+        )}
+        <div className="ad-foot">
+          <span>{a.auditFooter}</span>
+          <span>Newest first</span>
+        </div>
+      </Card>
+    </div>
   );
 }

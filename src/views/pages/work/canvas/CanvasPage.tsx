@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Btn, Kbd } from "../../../../components/ui";
 import { Ico, type IcoName } from "../Ico";
 import { uid, type Block, type BlockType, type Doc } from "./model";
 
@@ -240,10 +241,10 @@ export default function CanvasPage({ doc, blocks, update, onTitle }: Props) {
           }}
         />
         <div className="cv-page-tools">
-          <button className="ws-btn ws-btn-sm ws-btn-ghost" onClick={draft} disabled={streaming}>
-            <Ico d="sparkle" size={13} /> {streaming ? "Helios is writing" : "Draft with Helios"}
-          </button>
-          <span className="cv-page-hint">Type <span className="ws-kbd">/</span> for headings, to-dos, callouts</span>
+          <Btn size="sm" variant="ghost" icon={<Ico d="sparkle" size={13} />} onClick={draft} disabled={streaming}>
+            {streaming ? "Helios is writing" : "Draft with Helios"}
+          </Btn>
+          <span className="cv-page-hint">Type <Kbd>/</Kbd> for headings, to-dos, callouts</span>
         </div>
 
         {blocks.map((b, i) => {
@@ -298,12 +299,16 @@ export default function CanvasPage({ doc, blocks, update, onTitle }: Props) {
                 }}
               />
               {slash?.id === b.id && (
-                <div className="ws-menu cv-slash" role="listbox">
-                  <div className="ws-menu-label">Blocks</div>
+                <div className="ui-menu cv-slash" role="listbox" aria-label="Blocks">
+                  <div className="cv-menu-label">Blocks</div>
                   {slashItems.length ? (
                     slashItems.map((s, k) => (
                       <button
                         key={s.type}
+                        type="button"
+                        role="option"
+                        aria-selected={k === slash.hot}
+                        className="ui-menu-item"
                         data-hot={k === slash.hot ? "1" : undefined}
                         onMouseDown={(e) => {
                           e.preventDefault();
@@ -312,8 +317,8 @@ export default function CanvasPage({ doc, blocks, update, onTitle }: Props) {
                         onMouseEnter={() => setSlash({ ...slash, hot: k })}
                       >
                         <span className="cv-slash-ico"><Ico d={s.icon} size={14} /></span>
-                        {s.label}
-                        {s.hint && <span className="ws-menu-hint">{s.hint}</span>}
+                        <span className="ui-menu-label">{s.label}</span>
+                        {s.hint && <span className="cv-menu-hint is-mono">{s.hint}</span>}
                       </button>
                     ))
                   ) : (

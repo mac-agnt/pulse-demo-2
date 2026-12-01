@@ -15,10 +15,11 @@ type Props = {
   blank?: boolean;
 };
 
-/* Small live previews of a doc's real contents, for template cards and grid view. */
+/* Small live previews of a doc's real contents, for template cards and grid view.
+   Blank kinds draw a quiet skeleton of what they will hold. */
 export default function Thumb({ kind, title, blocks, sheet, board, doc, chip, blank }: Props) {
   return (
-    <div className="cv-thumb">
+    <div className="cv-thumb" data-kind={kind}>
       {kind === "page" && <PageThumb title={title} blocks={blocks} blank={blank} />}
       {kind === "sheet" && <SheetThumb sheet={sheet} />}
       {(kind === "tracker" || kind === "pipeline") && <BoardThumb board={board} kind={kind} />}
@@ -29,12 +30,17 @@ export default function Thumb({ kind, title, blocks, sheet, board, doc, chip, bl
   );
 }
 
+const SKELETON = ["88%", "74%", "82%", "52%"];
+
 function PageThumb({ title, blocks, paragraphs, blank, file }: { title: string; blocks?: Block[]; paragraphs?: string[]; blank?: boolean; file?: boolean }) {
   const lines = blocks ? blocks.filter((b) => b.text.trim()).slice(0, 7) : [];
   return (
     <div className="cv-thumb-paper" data-file={file ? "1" : undefined}>
       {blank ? (
-        <span className="cv-thumb-ph">Type / for blocks</span>
+        <>
+          <span className="cv-thumb-ph">Type / for blocks</span>
+          {SKELETON.map((w, i) => <i key={i} className="cv-thumb-sk" style={{ width: w }} />)}
+        </>
       ) : (
         <>
           <b>{title || "Untitled"}</b>
@@ -54,13 +60,19 @@ function PageThumb({ title, blocks, paragraphs, blank, file }: { title: string; 
 function SheetThumb({ sheet }: { sheet?: Sheet }) {
   const tab = sheet?.tabs[0];
   const vals = useMemo(() => (tab ? computeAll(tab.cells) : {}), [tab]);
+  const cols = COLS.slice(0, 4);
   return (
     <div className="cv-thumb-sheet">
       <table>
+        <thead>
+          <tr>
+            {cols.map((c) => <th key={c}>{c}</th>)}
+          </tr>
+        </thead>
         <tbody>
-          {Array.from({ length: 7 }, (_, r) => (
+          {Array.from({ length: 6 }, (_, r) => (
             <tr key={r}>
-              {COLS.slice(0, 4).map((c) => (
+              {cols.map((c) => (
                 <td key={c} data-bold={tab?.bold.includes(r + 1) ? "1" : undefined}>
                   {tab ? display(vals[c + (r + 1)], tab.fmt[c]) : ""}
                 </td>
@@ -79,13 +91,12 @@ function BoardThumb({ board, kind }: { board?: Board; kind: Kind }) {
     : [{ id: "a", name: "Not started" }, { id: "b", name: "In progress" }, { id: "c", name: "Done" }]);
   return (
     <div className="cv-thumb-board">
-      {cols.slice(0, 3).map((col) => (
-        <div key={col.id} className="cv-thumb-col">
-          <span className="cv-thumb-colname">{col.name}</span>
-          {(board?.cards || [])
-            .filter((c) => c.col === col.id)
-            .slice(0, 3)
-            .map((c) => (
+      {cols.slice(0, 3).map((col, ci) => {
+        const cards = (board?.cards || []).filter((c) => c.col === col.id).slice(0, 3);
+        return (
+          <div key={col.id} className="cv-thumb-col">
+            <span className="cv-thumb-colname">{col.name}</span>
+            {cards.map((c) => (
               <Fragment key={c.id}>
                 <span className="cv-thumb-card">
                   <i style={{ background: PEOPLE[c.who]?.tint || "var(--faint)" }} />
@@ -93,8 +104,10 @@ function BoardThumb({ board, kind }: { board?: Board; kind: Kind }) {
                 </span>
               </Fragment>
             ))}
-        </div>
-      ))}
+            {!board && Array.from({ length: 2 - (ci % 2) }, (_, k) => <span key={k} className="cv-thumb-card is-sk"><i /><em /></span>)}
+          </div>
+        );
+      })}
     </div>
   );
 }

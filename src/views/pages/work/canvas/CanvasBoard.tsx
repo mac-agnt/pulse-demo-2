@@ -1,4 +1,5 @@
-import { useState, type DragEvent } from "react";
+import { useState, type CSSProperties, type DragEvent } from "react";
+import { Chip, IconBtn, Seg, type Tone } from "../../../../components/ui";
 import { Ico } from "../Ico";
 import { PEOPLE, uid, type Board, type Card, type Kind } from "./model";
 
@@ -10,7 +11,7 @@ type Props = {
 
 const eur = (n: number) => "€" + Math.round(n).toLocaleString("en-IE");
 const TAGS = ["High", "Medium", "Low"];
-const tagTone = (t?: string) => (t === "High" ? "bad" : t === "Medium" ? "warn" : "");
+const tagTone = (t?: string): Tone => (t === "High" ? "bad" : t === "Medium" ? "warn" : "neutral");
 const WHO = ["me", "aoife", "tom", "niamh", "seamus"];
 
 export function Avatar({ who, size = 22 }: { who: string; size?: number }) {
@@ -19,9 +20,9 @@ export function Avatar({ who, size = 22 }: { who: string; size?: number }) {
   const isVar = p.tint.startsWith("var(");
   return (
     <span
-      className="ws-avatar"
+      className="ui-av"
       title={p.name}
-      style={{ width: size, height: size, fontSize: size < 24 ? 9 : 10, background: p.tint, color: isVar ? "var(--on-accent)" : "#0b0e10" }}
+      style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.36)), background: p.tint, color: isVar ? "var(--on-accent)" : undefined }}
     >
       {p.initials}
     </span>
@@ -80,37 +81,42 @@ export default function CanvasBoard({ board, kind, update }: Props) {
 
   const total = (col?: string) => board.cards.filter((c) => !col || c.col === col).reduce((n, c) => n + (c.value || 0), 0);
   const openValue = board.cards.filter((c) => c.col !== lastCol).reduce((n, c) => n + (c.value || 0), 0);
+  const doneCount = board.cards.filter((c) => c.col === lastCol).length;
+  const donePct = board.cards.length ? Math.round((doneCount / board.cards.length) * 100) : 0;
 
   return (
     <div className="cv-boardwrap">
       <div className="cv-board-bar">
         {!pipeline && (
-          <div className="ws-seg" role="group" aria-label="View">
-            <button aria-pressed={board.view === "board"} onClick={() => update((b) => ({ ...b, view: "board" }))}>
-              <Ico d="pipeline" size={13} /> Board
-            </button>
-            <button aria-pressed={board.view === "table"} onClick={() => update((b) => ({ ...b, view: "table" }))}>
-              <Ico d="list" size={13} /> Table
-            </button>
-          </div>
+          <Seg
+            size="sm"
+            label="View"
+            value={board.view}
+            onPick={(id) => update((b) => ({ ...b, view: id as Board["view"] }))}
+            items={[
+              { id: "board", label: <><Ico d="pipeline" size={13} />Board</> },
+              { id: "table", label: <><Ico d="list" size={13} />Table</> },
+            ]}
+          />
         )}
         {pipeline ? (
           <div className="cv-board-sum">
             <span>Open pipeline <b>{eur(openValue)}</b></span>
             <span>Won <b>{eur(total(lastCol))}</b></span>
-            <span>{board.cards.length} deals</span>
+            <span><b>{board.cards.length}</b> {board.cards.length === 1 ? "deal" : "deals"}</span>
           </div>
         ) : (
           <div className="cv-board-sum">
-            <span><b>{board.cards.filter((c) => c.col === lastCol).length}</b> of {board.cards.length} done</span>
+            <span className="ui-bar" aria-hidden="true"><i><b style={{ width: donePct + "%" }} /></i></span>
+            <span><b>{doneCount}</b> of {board.cards.length} done</span>
           </div>
         )}
         <span className="cv-board-hint">{board.view === "board" || pipeline ? "Drag cards between columns" : "Change status inline"}</span>
       </div>
 
       {board.view === "table" && !pipeline ? (
-        <div className="ws-card cv-ttable">
-          <div className="cv-trow cv-th">
+        <div className="ui-card is-flush cv-ttable">
+          <div className="ui-tr is-head cv-trow">
             <span />
             <span>Task</span>
             <span>Owner</span>
@@ -119,10 +125,10 @@ export default function CanvasBoard({ board, kind, update }: Props) {
             <span>Priority</span>
             <span />
           </div>
-          {board.cards.map((c) => {
+          {board.cards.map((c, i) => {
             const done = c.col === lastCol;
             return (
-              <div key={c.id} className="cv-trow">
+              <div key={c.id} className="ui-tr cv-trow" style={{ ["--i" as string]: Math.min(i, 14) } as CSSProperties}>
                 <button className="cv-check" data-on={done ? "1" : undefined} aria-label={done ? "Mark not done" : "Mark done"} onClick={() => patchCard(c.id, { col: done ? board.columns[0].id : lastCol })}>
                   <Ico d="check" size={11} sw={3} style={{ opacity: done ? 1 : 0 }} />
                 </button>
@@ -137,21 +143,27 @@ export default function CanvasBoard({ board, kind, update }: Props) {
                   {board.columns.map((col) => <option key={col.id} value={col.id}>{col.name}</option>)}
                 </select>
                 <input className="cv-inline cv-inline-sm" value={c.due || ""} placeholder="No date" onChange={(e) => patchCard(c.id, { due: e.target.value })} aria-label="Due" />
-                <button className={"ws-status " + tagTone(c.tag)} onClick={() => patchCard(c.id, { tag: TAGS[(TAGS.indexOf(c.tag || "Low") + 1) % 3] })} title="Click to change">
+                <button
+                  className={"ui-chip cv-chip-btn is-" + tagTone(c.tag)}
+                  onClick={() => patchCard(c.id, { tag: TAGS[(TAGS.indexOf(c.tag || "Low") + 1) % 3] })}
+                  title="Click to change"
+                  aria-label={"Priority " + (c.tag || "Low") + ". Click to change"}
+                >
+                  <i className="ui-chip-dot" />
                   {c.tag || "Low"}
                 </button>
-                <button className="ws-btn ws-btn-ghost ws-btn-sm ws-icon-btn" onClick={() => removeCard(c.id)} aria-label="Delete">
+                <IconBtn label="Delete" className="cv-ghost cv-more" onClick={() => removeCard(c.id)}>
                   <Ico d="x" size={13} />
-                </button>
+                </IconBtn>
               </div>
             );
           })}
           {adding === "__table" ? (
-            <div className="cv-trow">
+            <div className="ui-tr cv-trow">
               <span />
               <input className="cv-inline" autoFocus placeholder="What needs doing?" value={draft} onChange={(e) => setDraft(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") addCard(board.columns[0].id); if (e.key === "Escape") setAdding(null); }}
-                onBlur={() => addCard(board.columns[0].id)} />
+                onBlur={() => addCard(board.columns[0].id)} aria-label="New task" />
             </div>
           ) : (
             <button className="cv-addrow" onClick={() => setAdding("__table")}>
@@ -161,12 +173,13 @@ export default function CanvasBoard({ board, kind, update }: Props) {
         </div>
       ) : (
         <div className="cv-board">
-          {board.columns.map((col) => {
+          {board.columns.map((col, ci) => {
             const cards = board.cards.filter((c) => c.col === col.id);
             return (
               <div
                 key={col.id}
                 className="cv-col"
+                style={{ ["--i" as string]: ci } as CSSProperties}
                 data-over={over?.col === col.id ? "1" : undefined}
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -179,7 +192,7 @@ export default function CanvasBoard({ board, kind, update }: Props) {
               >
                 <div className="cv-col-head">
                   <b>{col.name}</b>
-                  <span className="ws-count">{cards.length}</span>
+                  <span className="cv-count">{cards.length}</span>
                   {pipeline && <span className="cv-col-total">{eur(total(col.id))}</span>}
                 </div>
                 {cards.map((c) => (
@@ -200,7 +213,7 @@ export default function CanvasBoard({ board, kind, update }: Props) {
                     onDoubleClick={() => setEditId(c.id)}
                   >
                     {editId === c.id ? (
-                      <input className="cv-inline" autoFocus defaultValue={c.title}
+                      <input className="cv-inline" autoFocus defaultValue={c.title} aria-label="Card title"
                         onBlur={(e) => { patchCard(c.id, { title: e.target.value.trim() || c.title }); setEditId(null); }}
                         onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") (e.target as HTMLInputElement).blur(); }} />
                     ) : (
@@ -212,7 +225,7 @@ export default function CanvasBoard({ board, kind, update }: Props) {
                       {pipeline ? (
                         <span className="cv-kcard-value">{eur(c.value || 0)}</span>
                       ) : (
-                        c.tag && <span className={"cv-tag " + tagTone(c.tag)}>{c.tag}</span>
+                        c.tag && <Chip tone={tagTone(c.tag)} dot>{c.tag}</Chip>
                       )}
                     </div>
                     <button className="cv-kcard-x" onClick={() => removeCard(c.id)} aria-label="Delete card" title="Delete">
@@ -221,7 +234,7 @@ export default function CanvasBoard({ board, kind, update }: Props) {
                   </div>
                 ))}
                 {adding === col.id ? (
-                  <input className="cv-inline cv-addinput" autoFocus placeholder={pipeline ? "Company name" : "What needs doing?"} value={draft}
+                  <input className="cv-inline cv-addinput" autoFocus placeholder={pipeline ? "Company name" : "What needs doing?"} value={draft} aria-label={pipeline ? "New deal" : "New card"}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter") addCard(col.id); if (e.key === "Escape") { setDraft(""); setAdding(null); } }}
                     onBlur={() => addCard(col.id)} />

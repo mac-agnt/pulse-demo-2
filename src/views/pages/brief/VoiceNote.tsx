@@ -34,10 +34,12 @@ function Glyph({ state }: { state: VoiceApi["state"] }) {
   );
 }
 
-/** The brief as a voice note: play, a waveform drawn from the script, and the time. */
+/** The brief as a voice note: a player card with play, what it is doing, the time, and a
+    waveform drawn from the script that fills as it reads. */
 export function VoiceNote({ voice, bars }: { voice: VoiceApi; bars: number[] }) {
   if (!voice.supported) return null;
   const on = voice.state === "playing";
+  const started = voice.state !== "idle";
   const head = voice.progress * bars.length;
   return (
     <div className="bf-voice" data-state={voice.state}>
@@ -50,19 +52,31 @@ export function VoiceNote({ voice, bars }: { voice: VoiceApi; bars: number[] }) 
       >
         <Glyph state={voice.state} />
       </button>
-      <div className="bf-wave" aria-hidden="true">
-        {bars.map((h, i) => (
-          <span
-            key={i}
-            data-on={i < head ? "1" : undefined}
-            data-near={on && Math.abs(i - head) < 3 ? "1" : undefined}
-            style={{ "--h": h.toFixed(2), "--d": (i % 5) * 110 + "ms" } as CSSProperties}
-          />
-        ))}
-      </div>
-      <div className="bf-vmeta">
-        <span className="bf-vlabel">{LABEL[voice.state]}</span>
-        <span className="bf-vtime">{fmt(voice.state === "idle" ? voice.total : voice.elapsed)}</span>
+      <div className="bf-vbody">
+        <div className="bf-vtop">
+          <span className="bf-vlabel" aria-live="polite">
+            {LABEL[voice.state]}
+          </span>
+          <span className="bf-vtime">
+            {started ? (
+              <>
+                <b>{fmt(voice.elapsed)}</b> / {fmt(voice.total)}
+              </>
+            ) : (
+              fmt(voice.total)
+            )}
+          </span>
+        </div>
+        <div className="bf-wave" aria-hidden="true">
+          {bars.map((h, i) => (
+            <span
+              key={i}
+              data-on={i < head ? "1" : undefined}
+              data-near={on && Math.abs(i - head) < 3 ? "1" : undefined}
+              style={{ "--h": h.toFixed(2), "--d": (i % 5) * 110 + "ms" } as CSSProperties}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

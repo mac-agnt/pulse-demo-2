@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent as RPointerEvent } from "react";
+import { Btn, IconBtn, PageHead, Seg } from "../../../../components/ui";
 import "../../../../styles/calendar.css";
 import { usePersist } from "../../../../components/usePersist";
 import { Ico, type IcoName } from "../Ico";
@@ -13,7 +14,6 @@ type Drag = {
   date0: string; start0: number; end0: number; moved: boolean; date: string; start: number; end: number;
 };
 type Draft = { date: string; a: number; b: number };
-type Chip = { id: string; title: string; done: boolean; type: "check" | "task" };
 
 const SHOW0: Show = { meeting: true, call: true, routine: true, focus: true, weekends: true };
 const KINDS: M.Kind[] = ["meeting", "call", "routine", "focus"];
@@ -34,11 +34,17 @@ function Avatar({ who, size = 22 }: { who: string; size?: number }) {
   const p = M.PEOPLE[who];
   if (!p) return null;
   return (
-    <span className="ws-avatar" title={p.name} style={{ width: size, height: size, fontSize: size < 24 ? 9 : 10, background: p.tint, color: p.tint.startsWith("var(") ? "var(--on-accent)" : "#0b0e10" }}>
+    <span className="ui-av" title={p.name} style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.36)), background: p.tint, color: p.tint.startsWith("var(") ? "var(--on-accent)" : undefined }}>
       {p.initials}
     </span>
   );
 }
+
+const VIEWS: { id: M.View; label: string }[] = [
+  { id: "day", label: "Day" },
+  { id: "week", label: "Week" },
+  { id: "month", label: "Month" },
+];
 
 /* Work › Calendar: meetings, agent routines and time blocked for tasks, with the
    task list beside it. Frontend only; state lasts for the session. */
@@ -69,7 +75,6 @@ export default function Calendar({ v }: { v: any }) {
   const [dragTask, setDragTask] = useState<string | null>(null);
   const [dropHint, setDropHint] = useState<{ date: string; start: number; mins: number } | null>(null);
   const [pinOver, setPinOver] = useState<string | null>(null);
-  const [moreDay, setMoreDay] = useState<string | null>(null);
   const [justDone, setJustDone] = useState<Record<string, true>>({});
   const [flash, setFlash] = useState<string | null>(null);
   const [now, setNow] = useState(M.nowMin());
@@ -194,19 +199,6 @@ export default function Calendar({ v }: { v: any }) {
         return n;
       }), 900);
       say("Done: " + t.title, () => setTasks((ts) => ts.map((x) => (x.id === id ? { ...x, done: false } : x))));
-    }
-  };
-  const toggleCheck = (id: string) => {
-    const c = checks.find((x) => x.id === id);
-    if (!c) return;
-    setChecks((cs) => cs.map((x) => (x.id === id ? { ...x, done: !x.done } : x)));
-    if (!c.done) {
-      setJustDone((j) => ({ ...j, [id]: true }));
-      window.setTimeout(() => setJustDone((j) => {
-        const n = { ...j };
-        delete n[id];
-        return n;
-      }), 900);
     }
   };
 
@@ -410,19 +402,13 @@ export default function Calendar({ v }: { v: any }) {
     return [n === 1 ? "Tomorrow" : "In " + n + " days", ""];
   };
 
-  const allDayFor = (key: string): Chip[] => [
-    ...checks
-      .filter((c) => c.date === key && (!openOnly || !c.done || !!justDone[c.id]) && (!q || c.title.toLowerCase().includes(q)))
-      .map((c) => ({ id: c.id, title: c.title, done: !!c.done, type: "check" as const })),
-    ...tasks.filter((t) => t.due === key && !t.block && taskVisible(t)).map((t) => ({ id: t.id, title: t.title, done: !!t.done, type: "task" as const })),
-  ];
-
-  const taskRow = (t: M.Task, inPin = false) => {
+  const taskRow = (t: M.Task, inPin = false, i = 0) => {
     const [label, tone] = status(t);
     return (
       <div
         key={t.id}
         className="cl-task"
+        style={{ ["--i" as string]: Math.min(i, 10) } as CSSProperties}
         draggable
         data-done={t.done ? "1" : undefined}
         data-dragging={dragTask === t.id ? "1" : undefined}
@@ -456,11 +442,15 @@ export default function Calendar({ v }: { v: any }) {
           }}
           title={t.block ? "Show the time block" : "Show the day it is due"}
         >
-          <b>{t.title} <span>· {M.shortDay(M.parse(t.due))}</span></b>
-          <small data-tone={tone}>{label}{t.priority === "High" && !t.done ? <em> · High</em> : null}</small>
+          <b>{t.title}</b>
+          <small>
+            <span className="cl-task-due">{M.shortDay(M.parse(t.due))}</span>
+            <span className="cl-task-state" data-tone={tone}>{label}</span>
+            {t.priority === "High" && !t.done ? <em>High</em> : null}
+          </small>
         </button>
         {inPin && (
-          <button className="cl-unpin" onClick={() => setTasks((ts) => ts.map((x) => (x.id === t.id ? { ...x, pinned: undefined } : x)))} aria-label="Unpin">
+          <button className="cl-unpin" onClick={() => setTasks((ts) => ts.map((x) => (x.id === t.id ? { ...x, pinned: undefined } : x)))} aria-label={"Unpin " + t.title} title="Unpin">
             <Ico d="x" size={11} sw={2.2} />
           </button>
         )}
@@ -472,12 +462,14 @@ export default function Calendar({ v }: { v: any }) {
   const evBody = (e: M.Ev, h: number) =>
     h < 34 ? (
       <div className="cl-ev-line">
+        <i className="cl-ev-dot" />
         <b>{e.title}</b>
         <small>{M.hm(e.start)}</small>
       </div>
     ) : (
       <>
         <div className="cl-ev-title">
+          <i className="cl-ev-dot" />
           <b>{e.title}</b>
           {e.series && <Ico d="repeat" size={11} sw={2} />}
         </div>
@@ -496,272 +488,274 @@ export default function Calendar({ v }: { v: any }) {
   const popEv = pop ? events.find((e) => e.id === pop.id) : undefined;
   const isFiltered = !show.meeting || !show.call || !show.routine || !show.focus || !show.weekends;
 
+  /* The meta line: this week, from the events and tasks on the page. */
+  const thisWeek = M.ymd(M.weekStart(today));
+  const weekEnd = M.ymd(M.addDays(M.weekStart(today), 6));
+  const weekEvents = events.filter((e) => e.date >= thisWeek && e.date <= weekEnd && visible(e));
+  const byAgents = weekEvents.filter((e) => e.kind === "routine").length;
+  const overdue = tasks.filter((t) => !t.done && t.due < todayKey).length;
+  const openMenu = (type: Menu["type"]) => (e: { currentTarget: HTMLElement }) => {
+    if (menu?.type === type) return setMenu(null);
+    const r = e.currentTarget.getBoundingClientRect();
+    setMenu({ type, x: r.left, y: r.bottom + 6 });
+  };
+
   return (
-    <div className="cl-root">
-      {/* ---------------- side panel ---------------- */}
-      <aside className="ws-card cl-side">
-        <MiniMonth
-          month={mini}
-          today={today}
-          from={shown === "month" ? anchor : from}
-          to={shown === "month" ? anchor : to}
-          onMonth={(d) => setMini((m) => new Date(m.getFullYear(), m.getMonth() + d, 1))}
-          onPick={(d) => go(d)}
-        />
-        <div className="cl-up">
-          <div className="cl-up-head">
-            <h3>Up next</h3>
-            <span>{openCount} open</span>
-          </div>
-          <div className="cl-label">Pinned</div>
-          <div
-            className="cl-pins"
-            data-over={dragTask && pinOver === "__zone" ? "1" : undefined}
-            onDragOver={(e) => {
-              if (!dragTask) return;
-              e.preventDefault();
-              if (pinOver !== "__zone" && !pinned.some((p) => p.id === pinOver)) setPinOver("__zone");
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node)) setPinOver(null);
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              pinDrop();
-            }}
-          >
-            {pinned.length ? pinned.map((t) => taskRow(t, true)) : <p>Drag tasks here to keep them on top, in your order.</p>}
-          </div>
-          <div className="cl-label">By {sortBy === "leverage" ? "leverage" : "due date"}</div>
-          <div className="cl-tasks">
-            {listed.map((t) => taskRow(t))}
-            {!listed.length && <p className="cl-none">{q ? "No task matches that search." : "Nothing open. Good week."}</p>}
-          </div>
-        </div>
-      </aside>
+    <div className="ui-page is-wide cl-root">
+      <PageHead
+        title="Calendar"
+        sub={
+          <>
+            This week: {weekEvents.length} {weekEvents.length === 1 ? "event" : "events"}, {byAgents} run by agents · {openCount} open {openCount === 1 ? "task" : "tasks"}
+            {overdue ? <>, <span className="cl-meta-bad">{overdue} overdue</span></> : null}
+          </>
+        }
+        actions={
+          <>
+            <Btn icon={<Ico d="plus" size={15} sw={2} />} onClick={newEvent}>New event</Btn>
+            <Btn variant="solid" icon={<Ico d="sparkle" size={15} />} onClick={planMyDay}>Plan my day</Btn>
+          </>
+        }
+      >
+        <Seg label="View" value={shown} onPick={(id) => setView(id as M.View)} items={VIEWS} />
+        <label className="ui-field cl-search">
+          <Ico d="search" size={14} sw={2} />
+          <input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search tasks and events" aria-label="Search tasks and events" />
+          {query && <button className="cl-clear" onClick={() => setQuery("")} aria-label="Clear search"><Ico d="x" size={11} sw={2.4} /></button>}
+        </label>
+        <span className="cl-controls-gap" aria-hidden="true" />
+        <Btn icon={<Ico d="sort" size={14} />} onClick={() => setSortBy(sortBy === "leverage" ? "due" : "leverage")} title="Change the task order">
+          {sortBy === "leverage" ? "Leverage" : "Due date"}
+        </Btn>
+        <Btn on={openOnly} aria-pressed={openOnly} onClick={() => setOpenOnly(!openOnly)} title="Hide what is done">Open</Btn>
+        <Btn on={prioOnly} aria-pressed={prioOnly} icon={<Ico d="flag" size={14} />} onClick={() => setPrioOnly(!prioOnly)} title="High priority only">Priority</Btn>
+        <Btn icon={<Ico d="user" size={14} />} aria-haspopup="menu" aria-expanded={menu?.type === "who"} onClick={openMenu("who")}>
+          {who === "mine" ? "Mine" : "Everyone"} <Ico d="chevronDown" size={13} sw={2} />
+        </Btn>
+        <Btn on={isFiltered} icon={<Ico d="eye" size={14} />} aria-haspopup="menu" aria-expanded={menu?.type === "show"} onClick={openMenu("show")}>
+          Show <Ico d="chevronDown" size={13} sw={2} />
+        </Btn>
+      </PageHead>
 
-      {/* ---------------- calendar ---------------- */}
-      <section className="ws-card cl-main">
-        <div className="cl-bar">
-          <button className="cl-btn" onClick={() => go(today)}>Today</button>
-          <button className="cl-round" onClick={() => step(-1)} aria-label="Previous"><Ico d="chevronLeft" size={16} sw={2} /></button>
-          <button className="cl-round" onClick={() => step(1)} aria-label="Next"><Ico d="chevronRight" size={16} sw={2} /></button>
-          <h2 className="cl-range">{M.rangeLabel(shown, anchor)}</h2>
-          <div className="cl-grow" />
-          <button className="cl-btn" onClick={newEvent}><Ico d="plus" size={15} sw={2} /> New</button>
-          <button className="cl-btn cl-btn-solid" onClick={planMyDay}><Ico d="sparkle" size={15} /> Plan my day</button>
-          <div className="ws-seg cl-views" role="group" aria-label="View">
-            {(["day", "week", "month"] as M.View[]).map((vw) => (
-              <button key={vw} aria-pressed={shown === vw} onClick={() => setView(vw)}>{vw[0].toUpperCase() + vw.slice(1)}</button>
-            ))}
-          </div>
-        </div>
-
-        <div className="cl-filters">
-          <label className="ws-input cl-search">
-            <Ico d="search" size={15} />
-            <input ref={searchRef} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search tasks" aria-label="Search tasks and events" />
-            {query && <button className="cl-clear" onClick={() => setQuery("")} aria-label="Clear search"><Ico d="x" size={11} sw={2.4} /></button>}
-          </label>
-          <button className="cl-chip" onClick={() => setSortBy(sortBy === "leverage" ? "due" : "leverage")} title="Change the task order">
-            <Ico d="sort" size={14} /> {sortBy === "leverage" ? "Leverage" : "Due date"}
-          </button>
-          <button className="cl-chip" aria-pressed={openOnly} onClick={() => setOpenOnly(!openOnly)} title="Hide what is done">Open</button>
-          <button className="cl-chip" aria-pressed={prioOnly} onClick={() => setPrioOnly(!prioOnly)} title="High priority only">
-            <Ico d="flag" size={14} /> Priority
-          </button>
-          <button className="cl-chip" aria-expanded={menu?.type === "who"} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ type: "who", x: r.left, y: r.bottom + 6 }); }}>
-            <Ico d="user" size={14} /> {who === "mine" ? "Mine" : "Everyone"} <Ico d="chevronDown" size={13} sw={2} />
-          </button>
-          <button className="cl-chip" aria-pressed={isFiltered} aria-expanded={menu?.type === "show"} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ type: "show", x: r.left, y: r.bottom + 6 }); }}>
-            <Ico d="eye" size={14} /> Show <Ico d="chevronDown" size={13} sw={2} />
-          </button>
-        </div>
-
-        {shown === "month" ? (
-          <MonthView
-            anchor={anchor}
-            today={today}
-            events={visibleEvents.filter((e) => !dim(e.title))}
-            onDay={(d) => { setAnchorKey(M.ymd(d)); setView("day"); }}
-            onEvent={(e, r) => openPop(e.id, r)}
-          />
-        ) : (
-          <div className="cl-grid" style={{ ["--days" as string]: gridDays.length } as CSSProperties}>
-            <div className="cl-row cl-head">
-              <div className="cl-gutter" />
-              {gridDays.map((d) => {
-                const k = M.ymd(d);
-                return (
-                  <button
-                    key={k}
-                    className="cl-dayhead"
-                    data-today={k === todayKey ? "1" : undefined}
-                    data-weekend={M.dow(d) > 4 ? "1" : undefined}
-                    onClick={() => { setAnchorKey(k); setView(shown === "day" ? "week" : "day"); }}
-                    title={shown === "day" ? "Back to the week" : "Open this day"}
-                  >
-                    <span>{M.DOW[M.dow(d)]}</span>
-                    <b>{d.getDate()}</b>
-                  </button>
-                );
-              })}
+      <div className="cl-body">
+        {/* ---------------- side panel ---------------- */}
+        <aside className="cl-side">
+          <section className="ui-card cl-mini-card" aria-label="Month">
+            <MiniMonth
+              month={mini}
+              today={today}
+              from={shown === "month" ? anchor : from}
+              to={shown === "month" ? anchor : to}
+              onMonth={(d) => setMini((m) => new Date(m.getFullYear(), m.getMonth() + d, 1))}
+              onPick={(d) => go(d)}
+            />
+          </section>
+          <section className="ui-card is-flush cl-up" aria-label="Up next">
+            <div className="cl-up-head">
+              <h3>Up next</h3>
+              <span>{openCount} open</span>
             </div>
-
-            <div className="cl-row cl-allday">
-              <div className="cl-gutter cl-allday-label">all day</div>
-              {gridDays.map((d) => {
-                const k = M.ymd(d);
-                const chips = allDayFor(k);
-                const open = moreDay === k;
-                const shownChips = open ? chips : chips.slice(0, 3);
-                return (
-                  <div key={k} className="cl-adcell" data-weekend={M.dow(d) > 4 ? "1" : undefined}>
-                    {shownChips.map((c) => (
-                      <div
-                        key={c.id}
-                        className="cl-adchip"
-                        data-state={c.done ? "done" : k < todayKey ? "late" : k === todayKey ? "today" : "later"}
-                        title={c.title}
-                      >
-                        <button className="cl-tick cl-tick-sm" data-on={c.done ? "1" : undefined} onClick={() => (c.type === "task" ? toggleTask(c.id) : toggleCheck(c.id))} aria-label={c.done ? "Mark not done" : "Mark done"}>
-                          <Ico d="check" size={9} sw={3} />
-                        </button>
-                        <span>{c.title}</span>
-                      </div>
-                    ))}
-                    {chips.length > 3 && (
-                      <button className="cl-admore" onClick={() => setMoreDay(open ? null : k)}>
-                        {open ? "Show less" : "+" + (chips.length - 3) + " more"}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
+            <div className="cl-up-scroll">
+              <div className="cl-label">Pinned</div>
+              <div
+                className="cl-pins"
+                data-over={dragTask && pinOver === "__zone" ? "1" : undefined}
+                onDragOver={(e) => {
+                  if (!dragTask) return;
+                  e.preventDefault();
+                  if (pinOver !== "__zone" && !pinned.some((p) => p.id === pinOver)) setPinOver("__zone");
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) setPinOver(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  pinDrop();
+                }}
+              >
+                {pinned.length ? pinned.map((t, i) => taskRow(t, true, i)) : <p><Ico d="pinTop" size={13} /> Drag tasks here to keep them on top, in your order.</p>}
+              </div>
+              <div className="cl-label">By {sortBy === "leverage" ? "leverage" : "due date"}</div>
+              <div className="cl-tasks">
+                {listed.map((t, i) => taskRow(t, false, i))}
+                {!listed.length && <p className="cl-none">{q ? "No task matches that search." : "Nothing open. Good week."}</p>}
+              </div>
             </div>
+          </section>
+        </aside>
 
-            <div className="cl-scroll" ref={scrollRef}>
-              <div className="cl-body" style={{ height: 24 * M.HOUR }}>
-                <div className="cl-times" aria-hidden="true">
-                  {Array.from({ length: 23 }, (_, i) => i + 1).map((h) => (
-                    <span key={h} style={{ top: h * M.HOUR }}>{M.hm(h * 60)}</span>
-                  ))}
-                </div>
-                {gridDays.map((d, ci) => {
+        {/* ---------------- calendar ---------------- */}
+        <section className="ui-card is-flush cl-main" aria-label="Calendar">
+          <div className="cl-bar">
+            <Btn size="sm" onClick={() => go(today)}>Today</Btn>
+            <span className="cl-steps">
+              <IconBtn label="Previous" className="cl-quiet" onClick={() => step(-1)}><Ico d="chevronLeft" size={15} sw={2} /></IconBtn>
+              <IconBtn label="Next" className="cl-quiet" onClick={() => step(1)}><Ico d="chevronRight" size={15} sw={2} /></IconBtn>
+            </span>
+            <h2 className="cl-range">{M.rangeLabel(shown, anchor)}</h2>
+            <div className="cl-grow" />
+            <div className="cl-legend" aria-label="Event types">
+              {KINDS.filter((k) => show[k]).map((k) => (
+                <span key={k} data-kind={k}><i />{M.KIND_LABEL[k]}</span>
+              ))}
+            </div>
+          </div>
+
+          {shown === "month" ? (
+            <MonthView
+              anchor={anchor}
+              today={today}
+              events={visibleEvents.filter((e) => !dim(e.title))}
+              onDay={(d) => { setAnchorKey(M.ymd(d)); setView("day"); }}
+              onEvent={(e, r) => openPop(e.id, r)}
+            />
+          ) : (
+            <div className="cl-grid" style={{ ["--days" as string]: gridDays.length } as CSSProperties}>
+              <div className="cl-row cl-head">
+                <div className="cl-gutter" />
+                {gridDays.map((d) => {
                   const k = M.ymd(d);
-                  const dayEvs = visibleEvents.filter((e) => e.date === k);
-                  const lay = M.layoutDay(dayEvs);
                   return (
-                    <div
+                    <button
                       key={k}
-                      className="cl-col"
+                      className="cl-dayhead"
                       data-today={k === todayKey ? "1" : undefined}
                       data-weekend={M.dow(d) > 4 ? "1" : undefined}
-                      data-drop={dropHint?.date === k ? "1" : undefined}
-                      onPointerDown={(e) => colDown(e, k)}
-                      onPointerMove={colMove}
-                      onPointerUp={colUp}
-                      onDragOver={(e) => taskOver(e, k)}
-                      onDragLeave={(e) => {
-                        if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropHint((h) => (h?.date === k ? null : h));
-                      }}
-                      onDrop={taskDrop}
+                      onClick={() => { setAnchorKey(k); setView(shown === "day" ? "week" : "day"); }}
+                      title={shown === "day" ? "Back to the week" : "Open this day"}
+                      aria-label={M.longDay(d) + (k === todayKey ? ", today" : "")}
                     >
-                      {dayEvs.map((e) => {
-                        const L = lay[e.id] || { col: 0, cols: 1 };
-                        const h = Math.max((e.end - e.start) * M.PX, 20);
-                        const moving = drag?.id === e.id && drag.moved;
-                        return (
-                          <div
-                            key={e.id}
-                            data-ev={e.id}
-                            className="cl-ev"
-                            data-kind={e.kind}
-                            data-dim={dim(e.title) ? "1" : undefined}
-                            data-past={past(e) ? "1" : undefined}
-                            data-flash={flash === e.id ? "1" : undefined}
-                            data-moving={moving ? "1" : undefined}
-                            data-open={pop?.id === e.id ? "1" : undefined}
-                            style={{ top: e.start * M.PX, height: h, left: "calc(" + (L.col / L.cols) * 100 + "% + 2px)", width: "calc(" + 100 / L.cols + "% - 4px)" }}
-                            onPointerDown={(ev) => evDown(ev, e, "move", ci)}
-                            onPointerMove={evMove}
-                            onPointerUp={(ev) => evUp(ev, e)}
-                            onPointerCancel={() => { dragRef.current = null; setDrag(null); }}
-                          >
-                            {evBody(e, h)}
-                            <span className="cl-resize" onPointerDown={(ev) => evDown(ev, e, "resize", ci)} aria-hidden="true" />
-                          </div>
-                        );
-                      })}
-
-                      {drag?.moved && drag.date === k && (() => {
-                        const e = events.find((x) => x.id === drag.id);
-                        if (!e) return null;
-                        const h = Math.max((drag.end - drag.start) * M.PX, 20);
-                        return (
-                          <div className="cl-ev cl-ghost" data-kind={e.kind} style={{ top: drag.start * M.PX, height: h, left: 2, right: 2 }}>
-                            <div className="cl-ev-title"><b>{e.title}</b></div>
-                            <small>{M.hm(drag.start)} to {M.hm(drag.end)}</small>
-                          </div>
-                        );
-                      })()}
-
-                      {draft && draft.date === k && (
-                        <div className="cl-ev cl-ghost cl-draft" data-kind="meeting" style={{ top: draft.a * M.PX, height: Math.max((draft.b - draft.a) * M.PX, 20), left: 2, right: 2 }}>
-                          <div className="cl-ev-line"><b>New event</b><small>{M.hm(draft.a)} to {M.hm(draft.b)}</small></div>
-                        </div>
-                      )}
-
-                      {dropHint && dropHint.date === k && (
-                        <div className="cl-ev cl-ghost cl-drophint" data-kind="focus" style={{ top: dropHint.start * M.PX, height: dropHint.mins * M.PX, left: 2, right: 2 }}>
-                          <div className="cl-ev-line"><b>{tasks.find((t) => t.id === dragTask)?.title}</b><small>{M.hm(dropHint.start)}</small></div>
-                        </div>
-                      )}
-
-                      {k === todayKey && (
-                        <div className="cl-now" style={{ top: now * M.PX }} aria-label={"Now, " + M.hm(now)}>
-                          <i />
-                        </div>
-                      )}
-                    </div>
+                      <span>{M.DOW[M.dow(d)]}</span>
+                      <b>{d.getDate()}</b>
+                    </button>
                   );
                 })}
               </div>
+
+              <div className="cl-scroll" ref={scrollRef}>
+                <div className="cl-body-grid" style={{ height: 24 * M.HOUR }}>
+                  <div className="cl-times" aria-hidden="true">
+                    {Array.from({ length: 23 }, (_, i) => i + 1).map((h) => (
+                      <span key={h} style={{ top: h * M.HOUR }}>{M.hm(h * 60)}</span>
+                    ))}
+                  </div>
+                  {gridDays.map((d, ci) => {
+                    const k = M.ymd(d);
+                    const dayEvs = visibleEvents.filter((e) => e.date === k);
+                    const lay = M.layoutDay(dayEvs);
+                    return (
+                      <div
+                        key={k}
+                        className="cl-col"
+                        data-today={k === todayKey ? "1" : undefined}
+                        data-weekend={M.dow(d) > 4 ? "1" : undefined}
+                        data-drop={dropHint?.date === k ? "1" : undefined}
+                        onPointerDown={(e) => colDown(e, k)}
+                        onPointerMove={colMove}
+                        onPointerUp={colUp}
+                        onDragOver={(e) => taskOver(e, k)}
+                        onDragLeave={(e) => {
+                          if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropHint((h) => (h?.date === k ? null : h));
+                        }}
+                        onDrop={taskDrop}
+                      >
+                        {dayEvs.map((e) => {
+                          const L = lay[e.id] || { col: 0, cols: 1 };
+                          const h = Math.max((e.end - e.start) * M.PX, 20);
+                          const moving = drag?.id === e.id && drag.moved;
+                          return (
+                            <div
+                              key={e.id}
+                              data-ev={e.id}
+                              className="cl-ev"
+                              data-kind={e.kind}
+                              data-dim={dim(e.title) ? "1" : undefined}
+                              data-past={past(e) ? "1" : undefined}
+                              data-flash={flash === e.id ? "1" : undefined}
+                              data-moving={moving ? "1" : undefined}
+                              data-open={pop?.id === e.id ? "1" : undefined}
+                              style={{ top: e.start * M.PX, height: h, left: "calc(" + (L.col / L.cols) * 100 + "% + 3px)", width: "calc(" + 100 / L.cols + "% - 6px)" }}
+                              onPointerDown={(ev) => evDown(ev, e, "move", ci)}
+                              onPointerMove={evMove}
+                              onPointerUp={(ev) => evUp(ev, e)}
+                              onPointerCancel={() => { dragRef.current = null; setDrag(null); }}
+                            >
+                              {evBody(e, h)}
+                              <span className="cl-resize" onPointerDown={(ev) => evDown(ev, e, "resize", ci)} aria-hidden="true" />
+                            </div>
+                          );
+                        })}
+
+                        {drag?.moved && drag.date === k && (() => {
+                          const e = events.find((x) => x.id === drag.id);
+                          if (!e) return null;
+                          const h = Math.max((drag.end - drag.start) * M.PX, 20);
+                          return (
+                            <div className="cl-ev cl-ghost" data-kind={e.kind} style={{ top: drag.start * M.PX, height: h, left: 3, right: 3 }}>
+                              <div className="cl-ev-title"><i className="cl-ev-dot" /><b>{e.title}</b></div>
+                              <small>{M.hm(drag.start)} to {M.hm(drag.end)}</small>
+                            </div>
+                          );
+                        })()}
+
+                        {draft && draft.date === k && (
+                          <div className="cl-ev cl-ghost cl-draft" data-kind="meeting" style={{ top: draft.a * M.PX, height: Math.max((draft.b - draft.a) * M.PX, 20), left: 3, right: 3 }}>
+                            <div className="cl-ev-line"><i className="cl-ev-dot" /><b>New event</b><small>{M.hm(draft.a)} to {M.hm(draft.b)}</small></div>
+                          </div>
+                        )}
+
+                        {dropHint && dropHint.date === k && (
+                          <div className="cl-ev cl-ghost cl-drophint" data-kind="focus" style={{ top: dropHint.start * M.PX, height: dropHint.mins * M.PX, left: 3, right: 3 }}>
+                            <div className="cl-ev-line"><i className="cl-ev-dot" /><b>{tasks.find((t) => t.id === dragTask)?.title}</b><small>{M.hm(dropHint.start)}</small></div>
+                          </div>
+                        )}
+
+                        {k === todayKey && (
+                          <div className="cl-now" style={{ top: now * M.PX }} aria-label={"Now, " + M.hm(now)}>
+                            <i />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
+      </div>
 
       {/* ---------------- floating ---------------- */}
       {(menu || pop) && <div className="cl-catch" onPointerDown={() => { setMenu(null); setPop(null); }} />}
 
       {menu && (
-        <div className="ws-menu cl-menu" style={{ left: Math.min(menu.x, window.innerWidth - 240), top: menu.y }} role="menu">
+        <div className="ui-menu cl-menu" style={{ left: Math.min(menu.x, window.innerWidth - 262), top: menu.y }} role="menu" aria-label={menu.type === "who" ? "Whose calendar" : "Show on the calendar"}>
           {menu.type === "who" ? (
             <>
-              <div className="ws-menu-label">Whose calendar</div>
+              <div className="cl-menu-label">Whose calendar</div>
               {(["mine", "everyone"] as const).map((w) => (
-                <button key={w} data-hot={who === w ? "1" : undefined} onClick={() => { setWho(w); setMenu(null); }}>
-                  <Ico d={w === "mine" ? "user" : "users"} size={15} />
-                  {w === "mine" ? "Mine" : "Everyone at Kilbride Group"}
-                  {who === w && <Ico d="check" size={13} sw={2.4} style={{ marginLeft: "auto" }} />}
+                <button key={w} type="button" role="menuitemradio" aria-checked={who === w} className="ui-menu-item" onClick={() => { setWho(w); setMenu(null); }}>
+                  <span className="ui-menu-icon"><Ico d={w === "mine" ? "user" : "users"} size={15} /></span>
+                  <span className="ui-menu-label">{w === "mine" ? "Mine" : "Everyone at Kilbride Group"}</span>
+                  {who === w && <Ico d="check" size={13} sw={2.4} className="cl-menu-check" />}
                 </button>
               ))}
             </>
           ) : (
             <>
-              <div className="ws-menu-label">Show on the calendar</div>
+              <div className="cl-menu-label">Show on the calendar</div>
               {KINDS.map((k) => (
-                <button key={k} onClick={() => setShow({ ...show, [k]: !show[k] })}>
-                  <span className="cl-swatch" data-kind={k} data-on={show[k] ? "1" : undefined} />
-                  {M.KIND_LABEL[k] + "s"}
-                  {show[k] && <Ico d="check" size={13} sw={2.4} style={{ marginLeft: "auto" }} />}
+                <button key={k} type="button" role="menuitemcheckbox" aria-checked={show[k]} className="ui-menu-item" onClick={() => setShow({ ...show, [k]: !show[k] })}>
+                  <span className="ui-menu-icon"><span className="cl-swatch" data-kind={k} data-on={show[k] ? "1" : undefined} /></span>
+                  <span className="ui-menu-label">{M.KIND_LABEL[k] + "s"}</span>
+                  {show[k] && <Ico d="check" size={13} sw={2.4} className="cl-menu-check" />}
                 </button>
               ))}
-              <hr />
-              <button onClick={() => setShow({ ...show, weekends: !show.weekends })}>
-                <Ico d="calendar" size={15} /> Weekends
-                {show.weekends && <Ico d="check" size={13} sw={2.4} style={{ marginLeft: "auto" }} />}
+              <div className="ui-menu-rule" />
+              <button type="button" role="menuitemcheckbox" aria-checked={show.weekends} className="ui-menu-item" onClick={() => setShow({ ...show, weekends: !show.weekends })}>
+                <span className="ui-menu-icon"><Ico d="calendar" size={15} /></span>
+                <span className="ui-menu-label">Weekends</span>
+                {show.weekends && <Ico d="check" size={13} sw={2.4} className="cl-menu-check" />}
               </button>
             </>
           )}
@@ -771,8 +765,8 @@ export default function Calendar({ v }: { v: any }) {
       {pop && popEv && (
         <div className="cl-pop" style={{ left: pop.x, top: pop.y }} role="dialog" aria-label={popEv.title}>
           <div className="cl-pop-head">
-            <span className="cl-kindtag" data-kind={popEv.kind}><Ico d={KIND_ICON[popEv.kind]} size={12} /> {M.KIND_LABEL[popEv.kind]}</span>
-            <button className="ws-btn ws-btn-ghost ws-btn-sm ws-icon-btn" onClick={() => setPop(null)} aria-label="Close"><Ico d="x" size={14} /></button>
+            <span className="cl-kindtag" data-kind={popEv.kind}><Ico d={KIND_ICON[popEv.kind]} size={12} />{M.KIND_LABEL[popEv.kind]}</span>
+            <IconBtn label="Close" className="cl-quiet" onClick={() => setPop(null)}><Ico d="x" size={14} /></IconBtn>
           </div>
           <input
             className="cl-pop-title"
@@ -798,23 +792,27 @@ export default function Calendar({ v }: { v: any }) {
             </div>
           )}
           {popEv.kind !== "routine" && (
-            <div className="ws-seg cl-pop-kinds" role="group" aria-label="Type">
-              {(["meeting", "call", "focus"] as M.Kind[]).map((k) => (
-                <button key={k} aria-pressed={popEv.kind === k} onClick={() => patchEv(popEv.id, { kind: k, meet: k === "call" ? true : popEv.meet })}>
-                  {M.KIND_LABEL[k]}
-                </button>
-              ))}
+            <div className="cl-pop-kinds">
+              <Seg
+                size="sm"
+                label="Type"
+                value={popEv.kind}
+                onPick={(id) => { const k = id as M.Kind; patchEv(popEv.id, { kind: k, meet: k === "call" ? true : popEv.meet }); }}
+                items={(["meeting", "call", "focus"] as M.Kind[]).map((k) => ({ id: k, label: M.KIND_LABEL[k] }))}
+              />
             </div>
           )}
           <div className="cl-pop-actions">
             {popEv.meet && (
-              <button className="ws-btn ws-btn-sm ws-btn-accent" onClick={() => { setPop(null); say("Opening Meet for “" + popEv.title + "”"); }}>
-                <Ico d="video" size={14} /> Join Meet
-              </button>
+              <Btn size="sm" variant="primary" icon={<Ico d="video" size={14} />} onClick={() => { setPop(null); say("Opening Meet for “" + popEv.title + "”"); }}>
+                Join Meet
+              </Btn>
             )}
             {popEv.kind === "routine" && (
-              <button
-                className="ws-btn ws-btn-sm ws-btn-accent"
+              <Btn
+                size="sm"
+                variant="primary"
+                icon={<Ico d="sparkle" size={14} />}
                 onClick={() => {
                   const ev = popEv;
                   setPop(null);
@@ -822,21 +820,21 @@ export default function Calendar({ v }: { v: any }) {
                   window.setTimeout(() => say(ev.title + " finished. Posted to Home."), 2600);
                 }}
               >
-                <Ico d="sparkle" size={14} /> Run now
-              </button>
+                Run now
+              </Btn>
             )}
             {popEv.task && (() => {
               const t = tasks.find((x) => x.id === popEv.task);
               return t ? (
-                <button className="ws-btn ws-btn-sm" onClick={() => toggleTask(t.id)}>
-                  <Ico d="check" size={13} sw={2.2} /> {t.done ? "Reopen task" : "Mark task done"}
-                </button>
+                <Btn size="sm" icon={<Ico d="check" size={13} sw={2.2} />} onClick={() => toggleTask(t.id)}>
+                  {t.done ? "Reopen task" : "Mark task done"}
+                </Btn>
               ) : null;
             })()}
             <div className="cl-grow" />
-            <button className="ws-btn ws-btn-sm ws-btn-ghost ws-icon-btn ws-btn-danger" onClick={() => removeEv(popEv.id)} aria-label="Delete" title="Delete">
+            <IconBtn label="Delete event" className="cl-quiet cl-danger" onClick={() => removeEv(popEv.id)}>
               <Ico d="bin" size={14} />
-            </button>
+            </IconBtn>
           </div>
         </div>
       )}

@@ -1,192 +1,335 @@
-import { Fragment } from "react";
-import { arr, cat, css, txt } from "../../runtime/template";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import AgentFace from "../../components/AgentFace";
+import { InsightTiles, readFigure } from "../../components/insight";
+import { Btn, Chip, hueOf, type Tone } from "../../components/ui";
+import { ORCH } from "../../logic/orgData";
+import { Ico } from "./work/Ico";
 
-type Props = { v: any };
+/* Home's conversation. Your questions sit on the right; Pulse answers on the left as the agent
+   it is: its ball goes to work while the tool runs, the answer is written out word by word the
+   first time you see it (its verdict first, in ink), then the figures it rests on draw
+   themselves in, a confirmation for write tools, and one primary action with a quiet second. */
 
-export default function HomeThread({ v }: Props) {
+type Cell = { v: string };
+type Action = { label: string; bg: string; run: () => void };
+type Msg = {
+  isUser?: boolean;
+  isHelios?: boolean;
+  text: string;
+  tool?: string;
+  toolEffect?: string;
+  toolDot?: string;
+  hasTable?: boolean;
+  cols?: string[];
+  rows?: { cells: Cell[] }[];
+  hasConfirm?: boolean;
+  confirmSummary?: string;
+  confirmHash?: string;
+  hasActions?: boolean;
+  actions?: Action[];
+};
+
+const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const THINK = 860; // the tool runs before the first word lands
+const STEP = 30; // one word every 30ms
+
+/** Reveals an answer word by word the first time it is shown. `played` remembers what
+    has been read, so leaving Home and coming back never replays an answer. */
+function useReveal(id: string, text: string, played: Set<string>) {
+  const words = useMemo(() => text.match(/\S+\s*/g) || [], [text]);
+  const seen = played.has(id) || still();
+  const [n, setN] = useState(seen ? words.length : 0);
+  const [thinking, setThinking] = useState(!seen);
+  useEffect(() => {
+    if (played.has(id) || still()) {
+      played.add(id);
+      setN(words.length);
+      setThinking(false);
+      return;
+    }
+    let i = 0;
+    let tick = 0;
+    const wait = window.setTimeout(() => {
+      setThinking(false);
+      tick = window.setInterval(() => {
+        i += 1;
+        setN(i);
+        if (i >= words.length) {
+          window.clearInterval(tick);
+          played.add(id);
+        }
+      }, STEP);
+    }, THINK);
+    return () => {
+      window.clearTimeout(wait);
+      window.clearInterval(tick);
+    };
+  }, [id]);
+  return { text: words.slice(0, n).join(""), thinking, done: !thinking && n >= words.length };
+}
+
+/* ── structured rows ───────────────────────────────────────────────────── */
+
+type Kind = "name" | "who" | "num" | "status" | "text";
+const NUM = /^[+−-]?[€$£]?\d/;
+const STATUS_COL = /status|state/i;
+const WHO_COL = /organisation|customer|supplier|owner|assignee|contact|person/i;
+const BAD_COL = /^(over|late|overdue)$/i;
+// Every row is its own grid, so columns are fractions, never auto, to stay aligned.
+const WIDTH: Record<Kind, string> = {
+  name: "minmax(0,1.3fr)",
+  who: "minmax(0,1.5fr)",
+  num: "minmax(58px,.7fr)",
+  status: "minmax(108px,.9fr)",
+  text: "minmax(0,.9fr)",
+};
+
+function toneOf(s: string): Tone {
+  const t = s.toLowerCase();
+  if (/stop|fail|overdue|broken|blocked/.test(t)) return "bad";
+  if (/unassigned|watch|pending|hold|late/.test(t)) return "warn";
+  if (/scheduled|active|paid|done|sent|booked|won/.test(t)) return "ok";
+  return "neutral";
+}
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const initials = (s: string) =>
+  s
+    .split(/\s+/)
+    .filter((w) => /^\p{L}/u.test(w))
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
+
+function Rows({ cols, rows, source }: { cols: string[]; rows: { cells: Cell[] }[]; source?: string }) {
+  const kinds: Kind[] = cols.map((c, ci) => {
+    const vals = rows.map((r) => String(r.cells[ci]?.v ?? ""));
+    if (ci > 0 && STATUS_COL.test(c)) return "status";
+    if (WHO_COL.test(c)) return "who";
+    if (ci > 0 && vals.every((x) => NUM.test(x) || x === "—")) return "num";
+    return ci === 0 ? "name" : "text";
+  });
+  // The first column of amounts gets a bar under each figure, so the biggest reads at a glance.
+  const barCol = kinds.indexOf("num");
+  const amounts = barCol > 0 ? rows.map((r) => { const f = readFigure(String(r.cells[barCol]?.v ?? "")); return f.kind === "number" ? f.n : 0; }) : [];
+  const top = Math.max(0, ...amounts);
   return (
-    <>
-      <div style={css(v.threadWidthStyle)}>
-        <div style={{"display":"flex","alignItems":"flex-start","gap":"20px","paddingBottom":"22px"}}>
-          <div style={{"flex":"1","minWidth":"0","paddingTop":"2px"}}>
-            <div style={{"fontFamily":"var(--mono)","fontSize":"10.5px","letterSpacing":"0.12em","color":"var(--faint)"}}>
-              {"CONVERSATION"}
-            </div>
-            <div style={{"fontSize":"19px","fontWeight":"500","letterSpacing":"-0.45px","marginTop":"5px","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-              {txt(v.threadTitle)}
-            </div>
-          </div>
-          <div style={{"flex":"none","display":"flex","flexDirection":"column","alignItems":"flex-end","gap":"10px","animation":"popIn .34s var(--ease) both"}}>
-            <div style={{"display":"flex","flexWrap":"nowrap","alignItems":"center","gap":"8px","fontFamily":"var(--mono)"}}>
-              {arr(v.flipUnits).map((u: any, i6: number) => (
-                <Fragment key={i6}>
-                  <div style={{"display":"flex","flexWrap":"nowrap","alignItems":"center","gap":"3px"}}>
-                    {arr(u?.tiles).map((t: any, i7: number) => (
-                      <Fragment key={i7}>
-                        {t?.isColon && (
-                          <>
-                            <div style={{"display":"flex","flexDirection":"column","gap":"3px","padding":"0 1px"}}>
-                              <span style={{"width":"3px","height":"3px","borderRadius":"2px","background":"var(--accent)","animation":"tickPulse 1s ease-in-out infinite"}} />
-                              <span style={{"width":"3px","height":"3px","borderRadius":"2px","background":"var(--accent)","animation":"tickPulse 1s ease-in-out .1s infinite"}} />
-                            </div>
-                          </>
-                        )}
-                        {t?.isTile && (
-                          <>
-                            <span style={css(cat("position:relative;display:flex;align-items:center;justify-content:center;min-width:", t?.cornerW, ";height:24px;padding:0 4px;border-radius:8px;background:var(--flap);border:1px solid var(--border);box-shadow:0 4px 10px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.1);font-size:", t?.cornerSize, ";font-weight:500;letter-spacing:-0.2px;color:", t?.color, ";overflow:hidden;perspective:90px"))}>
-                              <span style={{"position":"absolute","left":"0","right":"0","top":"50%","height":"1px","background":"var(--flap-hinge)","zIndex":"4"}} />
-                              {"\n"}
-                              {txt(t?.v)}
-                              {"\n"}
-                              <span style={css(cat("position:absolute;top:0;left:0;right:0;height:50%;overflow:hidden;background:var(--flap);transform-origin:bottom center;backface-visibility:hidden;z-index:3;display:", t?.flapShow, ";animation:", t?.topAnim))}>
-                                <span style={{"position":"absolute","top":"0","left":"0","right":"0","height":"200%","display":"flex","alignItems":"center","justifyContent":"center"}}>
-                                  {txt(t?.prev)}
-                                </span>
-                              </span>
-                              <span style={css(cat("position:absolute;bottom:0;left:0;right:0;height:50%;overflow:hidden;background:var(--flap);transform-origin:top center;backface-visibility:hidden;z-index:3;display:", t?.flapShow, ";animation:", t?.botAnim))}>
-                                <span style={{"position":"absolute","bottom":"0","left":"0","right":"0","height":"200%","display":"flex","alignItems":"center","justifyContent":"center"}}>
-                                  {txt(t?.v)}
-                                </span>
-                              </span>
-                            </span>
-                          </>
-                        )}
-                      </Fragment>
-                    ))}
-                  </div>
-                </Fragment>
-              ))}
-            </div>
-            <div style={{"display":"flex","alignItems":"center","gap":"7px"}}>
-              <button className="ixg" onClick={v.toggleChatRail} style={{"flex":"none","height":"30px","display":"flex","alignItems":"center","gap":"7px","padding":"0 12px","background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--r-ctl,11px)","fontSize":"12px","color":"var(--body)","cursor":"pointer","transition":"border-color .2s var(--ease),color .2s var(--ease),transform .18s var(--ease)"}}>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4.4 4.4h6v6h-6v-6Z M13.6 4.4h6v6h-6v-6Z M4.4 13.6h6v6h-6v-6Z M13.6 13.6h6v6h-6v-6Z" />
-                </svg>
-                {txt(v.chatRailLabel)}
-              </button>
-              <button className="ixg" onClick={v.newThread} style={{"flex":"none","height":"30px","padding":"0 13px","background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--r-ctl,11px)","fontSize":"12px","color":"var(--body)","cursor":"pointer","transition":"border-color .2s var(--ease),color .2s var(--ease),transform .18s var(--ease)"}}>
-                {"New chat"}
-              </button>
-            </div>
-          </div>
-        </div>
-        {arr(v.thread).map((m: any, i8: number) => (
-          <Fragment key={i8}>
-            <div style={{"marginBottom":"24px"}}>
-              {m?.isUser && (
-                <>
-                  <div style={{"display":"flex","justifyContent":"flex-end"}}>
-                    <div style={{"maxWidth":"76%","padding":"12px 18px","background":"var(--surface-2)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px) 20px 6px 20px","fontSize":"14.5px","lineHeight":"1.55","backdropFilter":"blur(24px)"}}>
-                      {txt(m?.text)}
-                    </div>
-                  </div>
-                </>
-              )}
-              {m?.isHelios && (
-                <>
-                  <div style={{"display":"flex","gap":"14px","animation":"riseIn .4s var(--ease) both"}}>
-                    <span style={{"width":"28px","height":"28px","flex":"none","borderRadius":"var(--r-sm,10px)","background":"var(--accent-soft)","border":"1px solid var(--accent-line)","display":"flex","alignItems":"center","justifyContent":"center","marginTop":"2px"}}>
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M2 12h4l2.5-6 3.5 12 3-8 2 2h5" />
-                      </svg>
-                    </span>
-                    <div style={{"flex":"1","minWidth":"0"}}>
-                      {m?.hasTool && (
-                        <>
-                          <div style={{"display":"inline-flex","alignItems":"center","gap":"8px","padding":"5px 11px","marginBottom":"12px","background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"7px","fontFamily":"var(--mono)","fontSize":"10.5px","color":"var(--dim)"}}>
-                            <span style={css(cat("width:5px;height:5px;border-radius:2px;background:", m?.toolDot))} />
-                            {txt(m?.tool)}
-                            <span style={{"color":"var(--faint)"}}>
-                              {txt(m?.toolEffect)}
-                            </span>
-                          </div>
-                        </>
-                      )}
-                      <div style={{"fontSize":"14.5px","lineHeight":"1.75","color":"var(--body)","textWrap":"pretty"}}>
-                        {txt(m?.text)}
-                        {m?.typing && (
-                          <>
-                            <span style={{"animation":"blink 1s steps(1) infinite","color":"var(--accent)"}}>
-                              {"▌"}
-                            </span>
-                          </>
-                        )}
-                      </div>
-                      {m?.hasTable && (
-                        <>
-                          <div style={{"marginTop":"16px","background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)","backdropFilter":"blur(16px)","overflow":"hidden"}}>
-                            <div style={css(cat("display:grid;grid-template-columns:", m?.tableCols, ";background:var(--surface)"))}>
-                              {arr(m?.cols).map((c: any, i9: number) => (
-                                <Fragment key={i9}>
-                                  <div style={{"padding":"11px 16px","fontFamily":"var(--mono)","fontSize":"9.5px","letterSpacing":"0.09em","color":"var(--faint)","textTransform":"uppercase"}}>
-                                    {txt(c)}
-                                  </div>
-                                </Fragment>
-                              ))}
-                            </div>
-                            {arr(m?.rows).map((r: any, i10: number) => (
-                              <Fragment key={i10}>
-                                <div className="ixh" style={css(cat("display:grid;grid-template-columns:", m?.tableCols, ";border-top:1px solid var(--border)"))}>
-                                  {arr(r?.cells).map((cell: any, i11: number) => (
-                                    <Fragment key={i11}>
-                                      <div style={css(cat("padding:12px 16px;font-family:", cell?.font, ";font-size:13px;color:", cell?.color, ";overflow:hidden;text-overflow:ellipsis;white-space:nowrap"))}>
-                                        {txt(cell?.v)}
-                                      </div>
-                                    </Fragment>
-                                  ))}
-                                </div>
-                              </Fragment>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                      {m?.hasConfirm && (
-                        <>
-                          <div style={{"marginTop":"16px","padding":"16px 18px","background":"var(--accent-faint)","border":"1px solid var(--accent-line)","borderRadius":"var(--card-r,18px)"}}>
-                            <div style={{"display":"flex","alignItems":"center","gap":"9px"}}>
-                              <span style={{"fontFamily":"var(--mono)","fontSize":"10px","letterSpacing":"0.1em","color":"var(--accent)"}}>
-                                {"NEEDS YOUR YES"}
-                              </span>
-                              <span style={{"fontFamily":"var(--mono)","fontSize":"10px","color":"var(--faint)"}}>
-                                {txt(m?.confirmHash)}
-                              </span>
-                            </div>
-                            <div style={{"fontSize":"13.5px","lineHeight":"1.6","color":"var(--ink)","marginTop":"9px"}}>
-                              {txt(m?.confirmSummary)}
-                            </div>
-                            <div style={{"display":"flex","flexWrap":"wrap","gap":"8px","marginTop":"14px"}}>
-                              {arr(m?.actions).map((a: any, i12: number) => (
-                                <Fragment key={i12}>
-                                  <button onClick={a?.run} style={css(cat("height:34px;padding:0 16px;border:1px solid ", a?.border, ";background:", a?.bg, ";color:", a?.color, ";border-radius:var(--r-ctl,9px);font-size:13px;font-weight:500;cursor:pointer;transition:background .2s var(--ease),transform .18s var(--ease),box-shadow .24s var(--ease)"))}>
-                                    {txt(a?.label)}
-                                  </button>
-                                </Fragment>
-                              ))}
-                            </div>
-                          </div>
-                        </>
-                      )}
-                      {m?.hasActions && (
-                        <>
-                          <div style={{"display":"flex","flexWrap":"wrap","gap":"8px","marginTop":"16px"}}>
-                            {arr(m?.actions).map((a: any, i13: number) => (
-                              <Fragment key={i13}>
-                                <button onClick={a?.run} style={css(cat("height:34px;padding:0 16px;border:1px solid ", a?.border, ";background:", a?.bg, ";color:", a?.color, ";border-radius:var(--r-ctl,9px);font-size:13px;font-weight:500;cursor:pointer;transition:background .2s var(--ease),transform .18s var(--ease),box-shadow .24s var(--ease)"))}>
-                                  {txt(a?.label)}
-                                </button>
-                              </Fragment>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          </Fragment>
+    <div className="hm-table" role="table" style={{ "--cols": kinds.map((k) => WIDTH[k]).join(" ") } as CSSProperties}>
+      <div className="hm-cap">
+        <span>
+          {rows.length} {rows.length === 1 ? "row" : "rows"}
+        </span>
+        {source && (
+          <span className="hm-cap-src">
+            <i aria-hidden="true" />
+            {source}
+          </span>
+        )}
+      </div>
+      <div className="hm-tr is-head" role="row">
+        {cols.map((c, ci) => (
+          <span key={c + ci} role="columnheader" className={kinds[ci] === "num" ? "hm-td is-num" : "hm-td"}>
+            {c}
+          </span>
         ))}
       </div>
-    </>
+      {rows.map((r, ri) => (
+        <div key={ri} className="hm-tr" role="row" style={{ "--i": ri } as CSSProperties}>
+          {r.cells.map((cell, ci) => {
+            const val = String(cell.v ?? "");
+            const kind = kinds[ci] || "text";
+            if (kind === "who")
+              return (
+                <span key={ci} role="cell" className="hm-td is-who">
+                  <span className="ui-av" style={{ width: 24, height: 24, fontSize: 9, background: hueOf(val) }} aria-hidden="true">
+                    {initials(val)}
+                  </span>
+                  <span>{val}</span>
+                </span>
+              );
+            if (kind === "status")
+              return (
+                <span key={ci} role="cell" className="hm-td">
+                  <Chip tone={toneOf(val)} dot>
+                    {cap(val)}
+                  </Chip>
+                </span>
+              );
+            const bad = kind === "num" && BAD_COL.test(cols[ci] || "");
+            if (ci === barCol && top > 0)
+              return (
+                <span key={ci} role="cell" className={"hm-td is-num has-bar" + (bad ? " is-bad" : "")}>
+                  {val}
+                  <i className="hm-bar" aria-hidden="true" style={{ "--v": amounts[ri] / top } as CSSProperties} />
+                </span>
+              );
+            return (
+              <span key={ci} role="cell" className={"hm-td" + (kind === "num" ? " is-num" : "") + (kind === "name" ? " is-name" : "") + (bad ? " is-bad" : "")}>
+                {val}
+              </span>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Actions({ actions }: { actions: Action[] }) {
+  return (
+    <div className="hm-acts">
+      {actions.map((a, i) => (
+        <Btn key={a.label} size="sm" variant={a.bg && a.bg !== "none" ? "primary" : "secondary"} style={{ "--i": i } as CSSProperties} onClick={a.run}>
+          {a.label}
+        </Btn>
+      ))}
+    </div>
+  );
+}
+
+/* ── messages ──────────────────────────────────────────────────────────── */
+
+/** The verdict is the first sentence: it is set in ink, the reasoning after it in body colour. */
+function splitLead(full: string, shown: string) {
+  const m = full.match(/^.*?[.!?](?=\s|$)/);
+  const lead = m && m[0].length < full.length ? m[0] : "";
+  if (!lead) return { lead: "", rest: shown };
+  return shown.length <= lead.length ? { lead: shown, rest: "" } : { lead, rest: shown.slice(lead.length) };
+}
+
+function PulseMsg({ m, id, played }: { m: Msg; id: string; played: Set<string> }) {
+  const seenBefore = useRef(played.has(id) || still()).current;
+  const r = useReveal(id, m.text || "", played);
+  const live = !r.done;
+  // When an answer lands while you watch, the ball looks pleased for a moment, then settles.
+  const [glad, setGlad] = useState(false);
+  useEffect(() => {
+    if (!r.done || seenBefore) return;
+    setGlad(true);
+    const t = window.setTimeout(() => setGlad(false), 2200);
+    return () => window.clearTimeout(t);
+  }, [r.done, seenBefore]);
+  const text = splitLead(m.text || "", r.text);
+  const figures = m.hasTable && (m.cols || []).length === 2;
+  return (
+    <div className="hm-msg hm-pulse" aria-busy={live}>
+      <span className="hm-orb" aria-hidden="true">
+        <AgentFace look="hero" shape={ORCH.shape} tint={ORCH.tint} state={live ? "working" : glad ? "complete" : "idle"} size={34} greet={false} />
+      </span>
+      <div className="hm-pulse-main">
+        <div className="hm-pulse-head">
+          <b>Pulse</b>
+          {m.tool && (
+            <span className={live ? "hm-tool is-live" : "hm-tool"} style={{ "--c": m.toolDot } as CSSProperties}>
+              <i aria-hidden="true" />
+              {m.tool}
+              {m.toolEffect && <em>{m.toolEffect}</em>}
+            </span>
+          )}
+        </div>
+        {r.thinking ? (
+          <span className="hm-think" role="status" aria-label="Pulse is working">
+            {m.tool ? "Running " + m.tool : "Thinking it through"}
+          </span>
+        ) : (
+          <p className="hm-text">
+            {text.lead && <strong>{text.lead}</strong>}
+            {text.rest}
+            {live && <span className="hm-caret" aria-hidden="true" />}
+          </p>
+        )}
+        {r.done && figures && (
+          <InsightTiles
+            className="hm-figures"
+            title={(m.cols || [])[0]}
+            caption={(m.cols || [])[1]}
+            source={m.tool}
+            play={!seenBefore}
+            items={(m.rows || []).map((row) => ({ label: String(row.cells[0]?.v ?? ""), value: String(row.cells[1]?.v ?? "") }))}
+          />
+        )}
+        {r.done && m.hasTable && !figures && <Rows cols={m.cols || []} rows={m.rows || []} source={m.tool} />}
+        {r.done && m.hasConfirm && (
+          <div className="hm-confirm">
+            <div className="hm-confirm-head">
+              <Chip tone="accent" dot>
+                Needs your yes
+              </Chip>
+              <small>{m.confirmHash}</small>
+            </div>
+            <p>{m.confirmSummary}</p>
+            <Actions actions={m.actions || []} />
+          </div>
+        )}
+        {r.done && m.hasActions && <Actions actions={m.actions || []} />}
+      </div>
+    </div>
+  );
+}
+
+export default function HomeThread({ v, played, width }: { v: any; played: Set<string>; width: number }) {
+  const thread: Msg[] = v.thread || [];
+  const asked = thread.filter((m) => m.isUser).length;
+  const root = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const hold = useRef(0);
+
+  // Stay pinned to the newest words while they stream, unless you scroll up to read.
+  useEffect(() => {
+    const el = root.current;
+    const box = el?.closest<HTMLElement>(".hm-scroll");
+    if (!el || !box) return;
+    const onScroll = () => {
+      if (Date.now() < hold.current) return;
+      stick.current = box.scrollTop + box.clientHeight >= box.scrollHeight - 120;
+    };
+    const ro = new ResizeObserver(() => {
+      if (stick.current) box.scrollTop = box.scrollHeight;
+    });
+    box.addEventListener("scroll", onScroll, { passive: true });
+    ro.observe(el);
+    return () => {
+      box.removeEventListener("scroll", onScroll);
+      ro.disconnect();
+    };
+  }, []);
+  useEffect(() => {
+    const box = root.current?.closest<HTMLElement>(".hm-scroll");
+    if (!box) return;
+    stick.current = true;
+    hold.current = Date.now() + 700;
+    box.scrollTo({ top: box.scrollHeight, behavior: still() ? "auto" : "smooth" });
+  }, [thread.length]);
+
+  const pinned = v.chatRailLabel === "Hide widgets";
+  return (
+    <div className="hm-thread" ref={root} style={{ "--w": width + "px" } as CSSProperties}>
+      <header className="hm-thread-head">
+        <div className="hm-thread-title">
+          <h2 title={v.threadTitle}>{v.threadTitle}</h2>
+          <p>
+            {asked} {asked === 1 ? "question" : "questions"} in this chat
+          </p>
+        </div>
+        <div className="hm-thread-tools">
+          <div className="hm-thread-btns">
+            <Btn size="sm" on={pinned} aria-pressed={pinned} onClick={v.toggleChatRail} icon={<Ico d="grid" size={13} sw={1.8} />}>
+              {v.chatRailLabel}
+            </Btn>
+            <Btn size="sm" onClick={v.newThread} icon={<Ico d="plus" size={13} sw={2.2} />}>
+              New chat
+            </Btn>
+          </div>
+        </div>
+      </header>
+      {thread.map((m, i) =>
+        m.isUser ? (
+          <div key={i} className="hm-msg hm-you">
+            <p>{m.text}</p>
+          </div>
+        ) : m.isHelios ? (
+          <PulseMsg key={i} m={m} id={i + ":" + (m.text || "").slice(0, 40)} played={played} />
+        ) : null,
+      )}
+    </div>
   );
 }

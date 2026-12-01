@@ -1,5 +1,6 @@
-import "../../../styles/signatures.css";
 import { useEffect } from "react";
+import "../../../components/ui";
+import "../../../styles/signatures.css";
 import { getPersist, usePersist } from "../../../components/usePersist";
 import { Ico } from "./Ico";
 import { Overlay } from "./signatures/AdoptModal";
@@ -40,11 +41,11 @@ export default function Signatures({ v }: { v: any }) {
   }, []);
 
   return (
-    <div className="ws-page sg-root">
+    <div className="ui-page sg-root" data-env={env ? "1" : undefined}>
       {env ? <EnvelopeView key={env.id} env={env} v={v} /> : <SignList v={v} list={list} />}
       {toast && (
         <Overlay>
-          <div className="ws-toast" role="status" key={toast.id}>
+          <div className="ws-toast sg-toast" role="status" key={toast.id}>
             <span>{toast.text}</span>
             <button onClick={() => setToast(null)} aria-label="Dismiss"><Ico d="x" size={12} /></button>
           </div>

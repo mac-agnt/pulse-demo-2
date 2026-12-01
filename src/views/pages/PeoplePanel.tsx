@@ -1,105 +1,202 @@
-import { Fragment } from "react";
-import { arr, cat, css, txt } from "../../runtime/template";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { Avatar, Btn, Card, Chip, IconBtn, Menu, SearchField, Stat, type MenuItem, type Tone } from "../../components/ui";
 import PeopleAddPanel from "./PeopleAddPanel";
+import "../../styles/admin.css";
 
 type Props = { v: any };
 
+/* Settings › People & access: who has an account, their status and permission
+   tier, and the per-person grants behind it. Everything writes through
+   v.admin.panel.people in PulseLogic; the search box is local. */
+
+const list = (x: unknown): any[] => (Array.isArray(x) ? x : []);
+const toneOfStyle = (s: unknown): Tone => {
+  const t = String(s ?? "");
+  return t.includes("--ok-soft") ? "ok" : t.includes("--warn-soft") ? "warn" : t.includes("--bad-soft") ? "bad" : "neutral";
+};
+const stop = (e: MouseEvent) => e.stopPropagation();
+const CHEVRON = "m6 9 6 6 6-6";
+const CHECK = "m5 12.5 4.5 4.5L19 7.5";
+const PLUS = "M12 5v14 M5 12h14";
+const PIN = "M12 20.5s-6.5-5.6-6.5-10.6a6.5 6.5 0 0 1 13 0c0 5-6.5 10.6-6.5 10.6Z M12 12.2a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6Z";
+const CLOCK = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 8v4l3 1.8";
+const BUILT_IN = ["Admin", "Manager", "Standard", "External"];
+
+const Ico = ({ d, size = 14, sw = 1.9, className }: { d: string; size?: number; sw?: number; className?: string }) => (
+  <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+
+/** On/off switch. Local primitive (ui.tsx has none); Settings uses it too. */
+export function Toggle({ on, onChange, label }: { on: boolean; onChange?: () => void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} title={label} className={on ? "ad-switch is-on" : "ad-switch"} onClick={onChange}>
+      <i />
+    </button>
+  );
+}
+
 export default function PeoplePanel({ v }: Props) {
+  const pm = v.admin?.panel?.people || {};
+  const rows = list(pm.rows);
+  const [q, setQ] = useState("");
+  const custom = new Set(list(pm.customRoles).map((r) => String(r.name)));
+  const tiers = list(pm.roleChoices)
+    .map((r) => String(r.label))
+    .filter((l) => !custom.has(l));
+  const roles = tiers.length ? tiers : BUILT_IN;
+
+  /* PulseLogic only steps a person to the next tier (cycleRole), so picking a
+     tier from the menu steps them there, one render at a time. */
+  const [target, setTarget] = useState<Record<string, string>>({});
+  const steps = useRef(0);
+  useEffect(() => {
+    const keys = Object.keys(target);
+    if (!keys.length) return;
+    for (const key of keys) {
+      const row = rows.find((r) => r.key === key);
+      if (!row || row.role === target[key] || steps.current > 8) {
+        steps.current = 0;
+        setTarget((t) => {
+          const next = { ...t };
+          delete next[key];
+          return next;
+        });
+        return;
+      }
+      steps.current += 1;
+      row.cycleRole?.();
+      return;
+    }
+  });
+
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? rows.filter((p) => `${p.name} ${p.email} ${p.jobTitle} ${p.role}`.toLowerCase().includes(needle)) : rows;
+
   return (
     <>
-      <div style={{"display":"grid","gridTemplateColumns":"repeat(3,1fr)","gap":"10px"}}>
-        <div style={{"padding":"13px 15px","background":"var(--chip)","border":"1px solid var(--chip-border)","borderRadius":"var(--r-sm,9px)"}}>
-          <div style={{"fontSize":"10.5px","color":"var(--faint)"}}>
-            {"TOTAL ACCOUNTS"}
-          </div>
-          <div style={{"fontFamily":"var(--mono)","fontSize":"20px","fontWeight":"var(--fig-weight,inherit)","marginTop":"5px"}}>
-            {txt(v.admin?.panel?.people?.total)}
-          </div>
+      <Card>
+        <div className="ad-stats" style={{ "--n": 4 } as CSSProperties}>
+          <Stat label="Total accounts" value={pm.total ?? 0} />
+          <Stat label="Active" value={pm.active ?? 0} tone="ok" />
+          <Stat label="External" value={pm.external ?? 0} />
+          <Stat label="Suspended" value={pm.suspended ?? 0} tone={Number(pm.suspended) > 0 ? "bad" : undefined} />
         </div>
-        <div style={{"padding":"13px 15px","background":"var(--chip)","border":"1px solid var(--chip-border)","borderRadius":"var(--r-sm,9px)"}}>
-          <div style={{"fontSize":"10.5px","color":"var(--faint)"}}>
-            {"ACTIVE"}
-          </div>
-          <div style={{"fontFamily":"var(--mono)","fontSize":"20px","fontWeight":"var(--fig-weight,inherit)","marginTop":"5px","color":"var(--ok)"}}>
-            {txt(v.admin?.panel?.people?.active)}
-          </div>
+      </Card>
+
+      <Card
+        pad={false}
+        className="ad-ppl"
+        title="People"
+        meta={`${rows.length} accounts. Change a tier from the role menu.`}
+        actions={
+          <Btn variant={pm.addOpen ? "secondary" : "primary"} size="sm" icon={<Ico d={pm.addOpen ? "M6 6l12 12 M18 6 6 18" : PLUS} size={13} sw={2.2} />} onClick={pm.toggleAdd}>
+            {pm.addOpen ? "Close" : "Add account"}
+          </Btn>
+        }
+      >
+        {pm.addOpen && <PeopleAddPanel v={v} />}
+        <div className="ad-ppl-tools">
+          <SearchField value={q} onChange={setQ} placeholder="Search people, emails or roles" />
+          {needle && <span>{shown.length} of {rows.length}</span>}
         </div>
-        <div style={{"padding":"13px 15px","background":"var(--chip)","border":"1px solid var(--chip-border)","borderRadius":"var(--r-sm,9px)"}}>
-          <div style={{"fontSize":"10.5px","color":"var(--faint)"}}>
-            {"SUSPENDED"}
+        <div className="ui-table" style={{ "--cols": "minmax(0,1.5fr) minmax(0,1.3fr) 108px 136px 32px" } as CSSProperties}>
+          <div className="ui-tr is-head">
+            <span>Name</span>
+            <span className="ad-hide-sm">Email</span>
+            <span className="ad-hide-sm">Status</span>
+            <span>Role</span>
+            <span className="ad-hide-xs" />
           </div>
-          <div style={{"fontFamily":"var(--mono)","fontSize":"20px","fontWeight":"var(--fig-weight,inherit)","marginTop":"5px"}}>
-            {txt(v.admin?.panel?.people?.suspended)}
-          </div>
-        </div>
-      </div>
-      <button className="ixw" onClick={v.admin?.panel?.people?.toggleAdd} style={{"width":"100%","height":"38px","marginTop":"16px","display":"flex","alignItems":"center","justifyContent":"center","gap":"8px","border":"1px dashed var(--border-strong)","borderRadius":"var(--r-ctl,13px)","background":"none","color":"var(--dim)","fontSize":"13px","cursor":"pointer","transition":"border-color .2s var(--ease),color .2s var(--ease)"}}>
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <path d="M12 5v14 M5 12h14" />
-        </svg>
-        {"Add account"}
-      </button>
-      {v.admin?.panel?.people?.addOpen && <PeopleAddPanel v={v} />}
-      <div style={{"marginTop":"18px"}}>
-        {arr(v.admin?.panel?.people?.rows).map((p: any, i82: number) => (
-          <Fragment key={i82}>
-            <div style={{"padding":"13px 0","borderTop":"1px solid var(--border)"}}>
-              <div style={{"display":"flex","alignItems":"center","gap":"12px"}}>
-                <span style={{"width":"32px","height":"32px","flex":"none","borderRadius":"var(--r-sm,11px)","background":"var(--surface-2)","border":"1px solid var(--border)","display":"flex","alignItems":"center","justifyContent":"center","fontSize":"11.5px","fontWeight":"600","color":"var(--dim)"}}>
-                  {txt(p?.initials)}
-                </span>
-                <div style={{"flex":"1","minWidth":"0"}}>
-                  <div style={{"fontSize":"13.5px","fontWeight":"500","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                    {txt(p?.name)}
-                  </div>
-                  <div style={{"fontSize":"11.5px","color":"var(--faint)","marginTop":"2px","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                    {txt(p?.jobTitle)}
-                    {" · "}
-                    {txt(p?.email)}
-                  </div>
+          {shown.map((p, i) => {
+            const items: MenuItem[] = roles.map((r) => ({
+              label: r,
+              icon: r === p.role ? <Ico d={CHECK} size={12} sw={2.4} /> : undefined,
+              onSelect: () => {
+                if (r === p.role) return;
+                steps.current = 0;
+                setTarget((t) => ({ ...t, [p.key]: r }));
+              },
+            }));
+            return (
+              <Fragment key={p.key}>
+                <div className={p.expanded ? "ui-tr is-click is-selected" : "ui-tr is-click"} style={{ "--i": i } as CSSProperties} onClick={p.toggleExpand}>
+                  <span className="ui-td">
+                    <span className="ui-who">
+                      <Avatar name={String(p.name)} size={30} />
+                      <span>
+                        <b>{p.name}</b>
+                        <small>{p.jobTitle}</small>
+                      </span>
+                    </span>
+                  </span>
+                  <span className="ui-td ad-hide-sm" title={p.email}>
+                    {p.email}
+                  </span>
+                  <span className="ui-td ad-hide-sm">
+                    <Chip tone={toneOfStyle(p.statusStyle)} dot>
+                      {p.statusLabel}
+                    </Chip>
+                  </span>
+                  <span className="ui-td ad-cell-menu" onClick={stop}>
+                    <Menu
+                      label={"Permission tier for " + p.name}
+                      items={items}
+                      trigger={(open, toggle) => (
+                        <button type="button" className="ad-role" aria-haspopup="menu" aria-expanded={open} onClick={toggle} title="Change permission tier">
+                          {target[p.key] && target[p.key] !== p.role ? target[p.key] : p.role}
+                          <Ico d={CHEVRON} size={11} sw={2.2} className="ad-chev" />
+                        </button>
+                      )}
+                    />
+                  </span>
+                  <span className="ui-td is-end ad-hide-xs" onClick={stop}>
+                    <IconBtn label={p.expanded ? "Hide permissions" : "Show permissions"} className={p.expanded ? "ad-open" : undefined} onClick={p.toggleExpand}>
+                      <Ico d={CHEVRON} size={12} sw={2.2} className="ad-chev" />
+                    </IconBtn>
+                  </span>
                 </div>
-                <span style={css(p?.statusStyle)}>
-                  {txt(p?.statusLabel)}
-                </span>
-                <button onClick={p?.cycleRole} title="Click to change permission tier" style={{"height":"26px","padding":"0 11px","background":"var(--surface-2)","border":"1px solid var(--border)","borderRadius":"var(--r-ctl,9px)","fontSize":"11px","color":"var(--ink)","cursor":"pointer","whiteSpace":"nowrap"}}>
-                  {txt(p?.role)}
-                </button>
-                <button onClick={p?.toggleExpand} style={{"width":"26px","height":"26px","flex":"none","border":"1px solid var(--border)","borderRadius":"var(--r-ctl,9px)","background":"none","color":"var(--dim)","cursor":"pointer","display":"flex","alignItems":"center","justifyContent":"center"}}>
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" style={css(p?.chevronStyle)}>
-                    <path d="m6 9 6 6 6-6" />
-                  </svg>
-                </button>
-              </div>
-              {p?.expanded && (
-                <>
-                  <div style={{"marginTop":"12px","padding":"12px 14px","background":"var(--chip)","border":"1px solid var(--chip-border)","borderRadius":"var(--r-md,12px)","animation":"expandIn .22s var(--ease) both"}}>
-                    <div style={{"fontSize":"11px","color":"var(--faint)","marginBottom":"8px"}}>
-                      {txt(p?.location)}
-                      {" · last active "}
-                      {txt(p?.lastActive)}
+                {p.expanded && (
+                  <div className="ad-ppl-more">
+                    <div className="ad-ppl-meta">
+                      <span>
+                        <Ico d={PIN} size={13} sw={1.8} />
+                        {p.location}
+                      </span>
+                      <span>
+                        <Ico d={CLOCK} size={13} sw={1.8} />
+                        Last active {p.lastActive}
+                      </span>
                     </div>
-                    {arr(p?.perms).map((perm: any, i83: number) => (
-                      <Fragment key={i83}>
-                        <div style={{"display":"flex","alignItems":"center","gap":"10px","padding":"6px 0"}}>
-                          <span style={{"flex":"1","fontSize":"12.5px"}}>
-                            {txt(perm?.label)}
-                          </span>
-                          <button onClick={perm?.toggle} style={css(cat("width:34px;height:20px;flex:none;border:0;border-radius:7px;background:", perm?.trackBg, ";cursor:pointer;padding:0;position:relative;transition:background .22s var(--ease)"))}>
-                            <span style={css(cat("position:absolute;top:2.5px;left:", perm?.knobLeft, ";width:15px;height:15px;border-radius:6px;background:", perm?.knobBg, ";transition:left .24s var(--ease)"))} />
-                          </button>
+                    <div className="ad-perms">
+                      {list(p.perms).map((perm) => (
+                        <div key={perm.label} className="ad-perm">
+                          <span>{perm.label}</span>
+                          <Toggle on={!!perm.on} onChange={perm.toggle} label={`${perm.label} for ${p.name}`} />
                         </div>
-                      </Fragment>
-                    ))}
-                    <button onClick={p?.toggleSuspend} style={{"height":"28px","marginTop":"8px","padding":"0 12px","border":"1px solid var(--border)","borderRadius":"var(--r-ctl,9px)","background":"none","fontSize":"11.5px","color":"var(--bad)","cursor":"pointer"}}>
-                      {txt(p?.suspendLabel)}
-                    </button>
+                      ))}
+                    </div>
+                    <div className="ad-ppl-actions">
+                      <Btn size="sm" variant={/restore/i.test(String(p.suspendLabel)) ? "secondary" : "danger"} onClick={p.toggleSuspend}>
+                        {p.suspendLabel}
+                      </Btn>
+                    </div>
                   </div>
-                </>
-              )}
-            </div>
-          </Fragment>
-        ))}
-      </div>
+                )}
+              </Fragment>
+            );
+          })}
+        </div>
+        {shown.length === 0 && (
+          <div className="ad-foot">
+            <span>Nobody matches that search.</span>
+            <Btn size="sm" variant="ghost" onClick={() => setQ("")}>
+              Clear
+            </Btn>
+          </div>
+        )}
+      </Card>
     </>
   );
 }

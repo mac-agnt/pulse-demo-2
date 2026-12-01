@@ -11,6 +11,7 @@
     "import-design": "node tools/import-design.mjs \"design/Pulse v5 Harbour.dc.html\""
   },
   "dependencies": {
+    "maplibre-gl": "^5.24.1",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },

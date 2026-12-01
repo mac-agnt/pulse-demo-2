@@ -71,7 +71,7 @@ export const CAL_TASKS = [
   {title:"Send Dunne & Sons payment plan", due:0, leverage:5, priority:"High", mins:30},
   {title:"Approve purchase order PO-4471", due:0, leverage:5, priority:"High", mins:15},
   {title:"Ballincollig lease decision", due:1, leverage:5, priority:"High", mins:60},
-  {title:"Fix the Xero sync", due:-6, leverage:4, priority:"High", mins:45},
+  {title:"Review the Xero posting rules", due:1, leverage:4, priority:"Medium", mins:45},
   {title:"Reassign Van 04 jobs off Ballincollig", due:0, leverage:4, priority:"High", mins:45},
   {title:"Month-end accruals", due:2, leverage:4, priority:"Medium", mins:60},
   {title:"Sign off August counter stocktake", due:-5, leverage:3, priority:"Medium", mins:30},

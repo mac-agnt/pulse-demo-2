@@ -275,7 +275,7 @@ export const CANVAS_BOARDS = {
       {id:"m1", title:"Bank reconciliation, all accounts", col:"done", who:"aoife", due:"28 Nov", tag:"High"},
       {id:"m2", title:"Accruals for November", col:"doing", who:"aoife", due:"28 Nov", tag:"Medium"},
       {id:"m3", title:"Stock valuation from the Mallow count", col:"doing", who:"niamh", due:"29 Nov", tag:"Medium"},
-      {id:"m4", title:"Xero sync errors cleared", col:"todo", who:"tom", due:"29 Nov", tag:"High"},
+      {id:"m4", title:"Xero postings matched to the ledger", col:"todo", who:"tom", due:"29 Nov", tag:"High"},
       {id:"m5", title:"Management pack to Martin", col:"todo", who:"aoife", due:"2 Dec", tag:"Medium"}
     ]},
   "d-pipeline": {view:"board",

@@ -48,21 +48,21 @@ html,body{margin:0;padding:0;height:100%}
 --hero-grad:linear-gradient(180deg,#111112 0%,#2a2a2e 18%,#44444a 40%,#5e5e66 60%,#3c3c42 82%,#141415 100%)}
 
 [data-theme="light"]{
---panel:#fbfaf7;
---bg:#f4f2ed;--rail:rgba(255,255,255,.6);--surface:rgba(255,255,255,.78);--surface-2:rgba(255,255,255,.92);
---surface-strong:#ffffff;--overlay:rgba(255,255,255,.94);--tooltip:rgba(26,28,32,.96);--tooltip-ink:#ffffff;
---border:rgba(20,22,28,.1);--border-strong:rgba(20,22,28,.24);--card-shadow:0 1px 2px rgba(20,22,28,.05);
---ink:#16181c;--body:#3d424a;--dim:#6b7078;--faint:#979da6;--mid:#7d838c;
+--panel:#f9f9f8;--seg-track:#ededeb;--seg-thumb-shadow:0 1px 3px rgba(17,17,20,.12),0 0 0 1px rgba(17,17,20,.04);--rail-active:#ffffff;--rail-active-ring:0 1px 2px rgba(17,17,20,.08),inset 0 0 0 1px rgba(17,17,20,.06);
+--bg:#f0f0ee;--rail:rgba(255,255,255,.6);--surface:#ffffff;--surface-2:#f5f5f4;
+--surface-strong:#ffffff;--overlay:rgba(255,255,255,.97);--tooltip:rgba(22,22,26,.96);--tooltip-ink:#ffffff;
+--border:rgba(17,17,20,.08);--border-strong:rgba(17,17,20,.17);--card-shadow:0 1px 2px rgba(17,17,20,.04);
+--ink:#151518;--body:#3b3d42;--dim:#6a6d74;--faint:#999ca3;--mid:#7f8289;
 --accent:#0071e3;--on-accent:#ffffff;--on-accent-2:rgba(255,255,255,.78);--on-accent-strong:rgba(255,255,255,.92);--on-accent-soft:rgba(255,255,255,.32);
 --accent-hover:#0064c8;--accent-soft:rgba(0,113,227,.1);--accent-faint:rgba(0,113,227,.05);--accent-line:rgba(0,113,227,.3);
---ok:#12794a;--ok-soft:rgba(18,121,74,.12);--warn:#96601a;--warn-soft:rgba(150,96,26,.13);--bad:#b3261e;--bad-soft:rgba(179,38,30,.11);--bad-on-accent:#ffd9d4;--bad-on-accent-ink:#8c2118;--kpi-card:#ffffff;--kpi-ink:#16181c;--kpi-dim:#6b7078;--kpi-up:#12794a;--kpi-down:#b3261e;
---neutral:rgba(20,22,28,.26);--track:rgba(20,22,28,.09);--scrim:rgba(20,22,28,.28);
---pill-bg:#0071e3;--pill-ink:#ffffff;--surface-faint:rgba(255,255,255,.45);
---glass-surface:rgba(255,255,255,.58);--glass-surface-2:rgba(255,255,255,.72);--glass-border:rgba(255,255,255,.5);--glass-highlight:rgba(255,255,255,.7);--glass-shadow:rgba(20,30,45,.22);--glass-tint:rgba(150,190,230,.22);
---flap:linear-gradient(178deg,#ffffff 0%,#f0eee8 49%,#e6e3db 51%,#f6f4ef 100%);--flap-hinge:rgba(20,22,28,.16);--flap-notch:var(--bg);
---glow-a:rgba(0,113,227,.07);--glow-b:rgba(0,113,227,.035);--grid:rgba(20,22,28,.04);--ease:cubic-bezier(.2,.8,.2,1);
---bloom-a:rgba(0,113,227,.30);--bloom-b:rgba(96,190,255,.34);--bloom-c:rgba(158,120,255,.24);--hero-field:rgba(255,255,255,.97);--records-card:rgba(255,255,255,.96);--chip:rgba(255,255,255,.92);--chip-border:rgba(20,22,28,.12);
---hero-grad:linear-gradient(180deg,#eaf2fd 0%,#cfe3fb 18%,#a5cbf7 38%,#74aef2 58%,#a8ccf6 80%,#e6eff9 100%)}
+--ok:#12794a;--ok-soft:rgba(18,121,74,.1);--warn:#a05a12;--warn-soft:rgba(176,108,26,.12);--bad:#c0261e;--bad-soft:rgba(192,38,30,.09);--bad-on-accent:#ffd9d4;--bad-on-accent-ink:#8c2118;--kpi-card:#ffffff;--kpi-ink:#151518;--kpi-dim:#6a6d74;--kpi-up:#12794a;--kpi-down:#c0261e;
+--neutral:rgba(17,17,20,.22);--track:rgba(17,17,20,.07);--scrim:rgba(20,22,28,.24);
+--pill-bg:#ffffff;--pill-ink:#151518;--surface-faint:#fafaf9;
+--glass-surface:rgba(255,255,255,.58);--glass-surface-2:rgba(255,255,255,.72);--glass-border:rgba(255,255,255,.5);--glass-highlight:rgba(255,255,255,.7);--glass-shadow:rgba(20,30,45,.18);--glass-tint:rgba(150,190,230,.22);
+--flap:linear-gradient(178deg,#ffffff 0%,#f1f1ef 49%,#e7e7e4 51%,#f7f7f6 100%);--flap-hinge:rgba(17,17,20,.14);--flap-notch:var(--bg);
+--glow-a:rgba(0,113,227,.06);--glow-b:rgba(0,113,227,.03);--grid:rgba(17,17,20,.04);--ease:cubic-bezier(.2,.8,.2,1);
+--bloom-a:rgba(0,113,227,.26);--bloom-b:rgba(96,190,255,.3);--bloom-c:rgba(158,120,255,.2);--hero-field:#ffffff;--records-card:#ffffff;--chip:#ffffff;--chip-border:rgba(17,17,20,.1);
+--hero-grad:linear-gradient(180deg,#eef3fb 0%,#d9e6f8 30%,#c4d9f5 60%,#e9eff8 100%)}
 [data-theme="indigo"]{
 --bg:#0a0b13;--rail:rgba(255,255,255,.028);--surface:rgba(255,255,255,.045);--surface-2:rgba(255,255,255,.06);
 --surface-strong:rgba(21,22,32,.72);--overlay:rgba(24,25,36,.92);--tooltip:rgba(30,31,44,.98);--tooltip-ink:#f0f1fa;
@@ -154,7 +154,7 @@ html,body{margin:0;padding:0;height:100%}
 --bloom-a:rgba(244,86,26,.44);--bloom-b:rgba(255,140,60,.3);--bloom-c:rgba(200,70,40,.26);--hero-field:rgba(16,12,10,.86);--records-card:rgba(14,11,9,.90);--chip:rgba(13,10,8,.82);--chip-border:rgba(255,255,255,.10);
 --hero-grad:linear-gradient(180deg,#0e0805 0%,#3a1405 18%,#7a2708 40%,#f4561a 60%,#a8380e 82%,#120b07 100%)}
 [data-theme="harbour"]{
---ui:"Geist",system-ui,sans-serif;--mono:"Geist",system-ui,sans-serif;--fig-weight:600;--card-r:24px;--cta-r:999px;--chip-r:999px;--panel:#0f1316;--r-ctl:999px;--r-md:16px;--r-sm:12px;--kpi-band:#101417;--kpi-card:#161b1e;--kpi-ink:#f3f5f4;--kpi-dim:#9aa39f;--kpi-up:#5ee79a;--kpi-down:#ef4b52;--rail-active:#1b2124;--rail-active-ink:#5ee79a;--rail-active-ring:inset 0 1px 0 rgba(255,255,255,.04);
+--ui:"Geist",system-ui,sans-serif;--mono:"Geist",system-ui,sans-serif;--fig-weight:600;--card-r:20px;--cta-r:999px;--chip-r:999px;--panel:#0f1316;--r-ctl:999px;--r-md:16px;--r-sm:12px;--kpi-band:#101417;--kpi-card:#161b1e;--kpi-ink:#f3f5f4;--kpi-dim:#9aa39f;--kpi-up:#5ee79a;--kpi-down:#ef4b52;--rail-active:#1b2124;--rail-active-ink:#5ee79a;--rail-active-ring:inset 0 1px 0 rgba(255,255,255,.04);
 --bg:#0b0e10;--rail:#0e1214;--surface:#13171a;--surface-2:#191e21;
 --surface-strong:#161a1d;--overlay:rgba(19,23,26,.97);--tooltip:#1d2226;--tooltip-ink:#f3f5f4;
 --border:rgba(255,255,255,.07);--border-strong:rgba(255,255,255,.14);--card-shadow:0 1px 0 rgba(255,255,255,.03) inset;
@@ -274,3 +274,18 @@ nav{scrollbar-width:none}
 @keyframes fadeOutUp{to{opacity:0;transform:translateY(-6px)}}
 @keyframes rowIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @keyframes tickPulse{0%,55%{opacity:1}78%,100%{opacity:.22}}
+
+/* Data colours for places (yards, depots) on Metrics: the first slots of a validated categorical
+   palette (blue, orange, aqua), stepped per mode and checked for colour-blind separation. They mark
+   dots, fills and avatars only; text never wears them. A fourth place takes yellow, which sits close
+   to orange, so it leans on the labels. */
+[data-theme]{--loc-1:#3987e5;--loc-2:#d95926;--loc-3:#199e70;--loc-4:#c98500}
+[data-theme="light"],[data-theme="mist"],[data-theme="sand"],[data-theme="warm"]{--loc-1:#2a78d6;--loc-2:#eb6834;--loc-3:#1baf7a;--loc-4:#eda100}
+/* Every theme needs --panel: the page inside the frame. Harbour and Cream set their own; without one
+   the frame fell back to Harbour's blue-black on every other theme, light ones included. */
+[data-theme="dark"],[data-theme="indigo"],[data-theme="slate"],[data-theme="plum"],[data-theme="ember"],[data-theme="cargo"],[data-theme="ocean"],[data-theme="graphite"]{
+--panel:color-mix(in oklab,var(--bg) 96%,#fff)}
+[data-theme="warm"],[data-theme="mist"],[data-theme="sand"]{
+--panel:color-mix(in oklab,var(--bg) 50%,#fff);--seg-track:color-mix(in oklab,var(--ink) 7%,var(--bg));
+--seg-thumb-shadow:0 1px 3px color-mix(in oklab,var(--ink) 16%,transparent),0 0 0 1px color-mix(in oklab,var(--ink) 5%,transparent);
+--rail-active:var(--surface-strong);--rail-active-ring:0 1px 2px color-mix(in oklab,var(--ink) 9%,transparent),inset 0 0 0 1px color-mix(in oklab,var(--ink) 7%,transparent)}

@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { Btn, Empty } from "../../../../components/ui";
 import { Ico } from "../Ico";
 import { ACCESS, KIND, PEOPLE, ago, type Doc } from "./model";
 import { downloadBlob, makePdf } from "./pdf";
@@ -47,9 +48,8 @@ export default function CanvasFile({ doc, path, now, onSign, onCopyLink, onToast
         {doc.url && doc.kind === "image" && <img className="cv-file-img" src={doc.url} alt={doc.title} />}
         {doc.url && doc.kind === "pdf" && <iframe className="cv-file-frame" src={doc.url} title={doc.title} />}
         {doc.url && doc.kind === "file" && (
-          <div className="ws-card ws-empty">
-            <b>No preview for this file type</b>
-            <span>It is stored in Canvas and can be downloaded or shared.</span>
+          <div className="ui-card is-flush cv-file-none">
+            <Empty icon={<Ico d="file" size={18} />} title="No preview for this file type" sub="It is stored in Canvas and can be downloaded or shared." />
           </div>
         )}
         {!doc.url && (
@@ -74,7 +74,7 @@ export default function CanvasFile({ doc, path, now, onSign, onCopyLink, onToast
           </div>
         )}
       </div>
-      <aside className="ws-card cv-file-info">
+      <aside className="ui-card cv-file-info">
         <div className="cv-file-head">
           <span className="cv-ktile" style={{ ["--k" as string]: KIND[doc.kind].tint } as CSSProperties}>
             <Ico d={KIND[doc.kind].icon} size={16} />
@@ -93,17 +93,11 @@ export default function CanvasFile({ doc, path, now, onSign, onCopyLink, onToast
           ))}
         </dl>
         <div className="cv-file-actions">
-          <button className="ws-btn ws-btn-accent" onClick={download}>
-            <Ico d="download" size={14} /> Download
-          </button>
+          <Btn variant="primary" icon={<Ico d="download" size={14} />} onClick={download}>Download</Btn>
           {doc.kind === "pdf" && !signed && onSign && (
-            <button className="ws-btn" onClick={onSign}>
-              <Ico d="signDoc" size={14} /> Send for signature
-            </button>
+            <Btn icon={<Ico d="signDoc" size={14} />} onClick={onSign}>Send for signature</Btn>
           )}
-          <button className="ws-btn" onClick={onCopyLink}>
-            <Ico d="link" size={14} /> Copy link
-          </button>
+          <Btn icon={<Ico d="link" size={14} />} onClick={onCopyLink}>Copy link</Btn>
         </div>
       </aside>
     </div>

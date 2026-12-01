@@ -1,125 +1,147 @@
-import { Fragment } from "react";
-import { arr, css, txt } from "../../runtime/template";
+import type { CSSProperties } from "react";
+import { Btn, IconBtn, Seg } from "../../components/ui";
+import "../../styles/admin.css";
 
 type Props = { v: any };
 
+/* Settings › People & access › Add account: name, email and account type,
+   plus building a new account type from scopes and grants. All state lives in
+   v.admin.panel.people (PulseLogic). */
+
+const list = (x: unknown): any[] => (Array.isArray(x) ? x : []);
+const PLUS = "M12 5v14 M5 12h14";
+
 export default function PeopleAddPanel({ v }: Props) {
+  const pm = v.admin?.panel?.people || {};
+  const form = pm.form || {};
+  const draft = pm.roleDraft || {};
+  const roleChoices = list(pm.roleChoices);
+  const scopes = list(pm.roleScopes);
+  const grants = list(pm.roleGrants);
+  const customs = list(pm.customRoles);
+  const onScope = scopes.find((s) => /background:var\(--accent\)/.test(String(s.style)));
+
   return (
-    <>
-      <div style={{"marginTop":"10px","padding":"14px 16px","background":"var(--chip)","border":"1px solid var(--chip-border)","borderRadius":"var(--r-md,13px)","animation":"expandIn .24s var(--ease) both"}}>
-        <div style={{"display":"flex","gap":"8px"}}>
-          <input value={v.admin?.panel?.people?.form?.name ?? ""} onChange={v.admin?.panel?.people?.setName} placeholder="Name" style={{"flex":"1","minWidth":"0","height":"34px","padding":"0 12px","background":"var(--surface-2)","border":"1px solid var(--border)","borderRadius":"var(--r-md,12px)","outline":"0","fontSize":"12.5px"}} />
-          <input value={v.admin?.panel?.people?.form?.email ?? ""} onChange={v.admin?.panel?.people?.setEmail} placeholder="Email" style={{"flex":"1","minWidth":"0","height":"34px","padding":"0 12px","background":"var(--surface-2)","border":"1px solid var(--border)","borderRadius":"var(--r-md,12px)","outline":"0","fontSize":"12.5px"}} />
+    <div className="ad-add">
+      <div className="ad-add-grid">
+        <label className="ad-field">
+          <span>Name</span>
+          <input className="ad-input" value={form.name ?? ""} onChange={pm.setName} placeholder="Full name" autoFocus />
+        </label>
+        <label className="ad-field">
+          <span>Email</span>
+          <input className="ad-input" type="email" value={form.email ?? ""} onChange={pm.setEmail} placeholder="name@company.ie" />
+        </label>
+      </div>
+
+      <div className="ad-field">
+        <span>Account type</span>
+        <div className="ad-add-roles">
+          <Seg
+            size="sm"
+            label="Account type"
+            value={String(form.role || "")}
+            onPick={(id) => roleChoices.find((r) => r.label === id)?.pick?.()}
+            items={roleChoices.map((r) => ({ id: String(r.label), label: r.label }))}
+          />
+          {!pm.newRoleOpen && (
+            <Btn variant="dashed" size="sm" icon={<Plus />} onClick={pm.openNewRole}>
+              New type
+            </Btn>
+          )}
         </div>
-        <div style={{"display":"flex","flexWrap":"wrap","gap":"6px","marginTop":"9px"}}>
-          {arr(v.admin?.panel?.people?.roleChoices).map((r: any, i78: number) => (
-            <Fragment key={i78}>
-              <button onClick={r?.pick} style={css(r?.style)}>
-                {txt(r?.label)}
-              </button>
-            </Fragment>
-          ))}
-          <button className="ixw" onClick={v.admin?.panel?.people?.openNewRole} style={{"display":"flex","alignItems":"center","gap":"6px","height":"28px","padding":"0 12px","borderRadius":"var(--r-ctl,9px)","fontSize":"11.5px","cursor":"pointer","border":"1px dashed var(--border-strong)","background":"none","color":"var(--dim)","transition":"border-color .2s var(--ease),color .2s var(--ease)"}}>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-              <path d="M12 5v14 M5 12h14" />
-            </svg>
-            {"New type"}
-          </button>
-        </div>
-        {v.admin?.panel?.people?.newRoleOpen && (
-          <>
-            <div style={{"marginTop":"11px","padding":"14px","background":"var(--surface-2)","border":"1px solid var(--accent-line)","borderRadius":"var(--r-md,14px)","animation":"expandIn .26s var(--ease) both"}}>
-              <div style={{"display":"flex","alignItems":"center","gap":"9px"}}>
-                <span style={{"fontFamily":"var(--mono)","fontSize":"9.5px","letterSpacing":"0.14em","color":"var(--accent)"}}>
-                  {"NEW ACCOUNT TYPE"}
-                </span>
-                <span style={{"flex":"1","height":"1px","background":"var(--border)"}} />
-                <span style={{"fontFamily":"var(--mono)","fontSize":"9.5px","color":"var(--faint)"}}>
-                  {txt(v.admin?.panel?.people?.grantCount)}
-                </span>
-              </div>
-              <input value={v.admin?.panel?.people?.roleDraft?.name ?? ""} onChange={v.admin?.panel?.people?.setRoleName} placeholder="Name this type — e.g. Yard supervisor" style={{"width":"100%","height":"34px","marginTop":"11px","padding":"0 12px","background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--r-md,12px)","outline":"0","fontSize":"12.5px","color":"var(--ink)"}} />
-              <div style={{"fontFamily":"var(--mono)","fontSize":"9px","letterSpacing":"0.13em","color":"var(--faint)","marginTop":"13px"}}>
-                {"SCOPE"}
-              </div>
-              <div style={{"display":"flex","flexWrap":"wrap","gap":"6px","marginTop":"8px"}}>
-                {arr(v.admin?.panel?.people?.roleScopes).map((sc: any, i79: number) => (
-                  <Fragment key={i79}>
-                    <button onClick={sc?.pick} style={css(sc?.style)}>
-                      {txt(sc?.label)}
-                    </button>
-                  </Fragment>
-                ))}
-              </div>
-              <div style={{"fontFamily":"var(--mono)","fontSize":"9px","letterSpacing":"0.13em","color":"var(--faint)","marginTop":"13px"}}>
-                {"PERMISSIONS"}
-              </div>
-              <div style={{"display":"grid","gridTemplateColumns":"repeat(auto-fill,minmax(210px,1fr))","gap":"7px","marginTop":"8px"}}>
-                {arr(v.admin?.panel?.people?.roleGrants).map((g: any, i80: number) => (
-                  <Fragment key={i80}>
-                    <button className="ixz" onClick={g?.toggle} style={css(g?.style)}>
-                      <span style={css(g?.boxStyle)}>
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                          <path d="m5 12.5 4.5 4.5L19 7.5" />
-                        </svg>
-                      </span>
-                      <span style={{"flex":"1","minWidth":"0","display":"block"}}>
-                        <span style={{"display":"block","fontSize":"12.5px","color":"var(--ink)"}}>
-                          {txt(g?.label)}
-                        </span>
-                        <span style={{"display":"block","fontSize":"10.5px","color":"var(--faint)","marginTop":"2px","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                          {txt(g?.meta)}
-                        </span>
-                      </span>
-                    </button>
-                  </Fragment>
-                ))}
-              </div>
-              <div style={{"display":"flex","alignItems":"center","gap":"9px","marginTop":"13px"}}>
-                <span style={{"flex":"1","minWidth":"0","fontSize":"11px","color":"var(--faint)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                  {"Write and external actions still wait for an approval"}
-                </span>
-                <button className="ix3" onClick={v.admin?.panel?.people?.closeNewRole} style={{"height":"30px","padding":"0 13px","border":"1px solid var(--border)","borderRadius":"var(--r-ctl,10px)","background":"none","color":"var(--dim)","fontSize":"12.5px","cursor":"pointer","transition":"color .2s var(--ease)"}}>
-                  {"Cancel"}
-                </button>
-                <button className="ixb" onClick={v.admin?.panel?.people?.saveRole} style={{"height":"30px","padding":"0 15px","border":"0","borderRadius":"var(--cta-r,10px)","background":"var(--accent-fill,var(--accent))","color":"var(--on-accent)","boxShadow":"var(--accent-glow,none)","fontSize":"12.5px","fontWeight":"500","cursor":"pointer","transition":"transform .18s var(--ease)"}}>
-                  {"Create type"}
-                </button>
-              </div>
+      </div>
+
+      {pm.newRoleOpen && (
+        <div className="ad-newrole">
+          <div className="ad-newrole-head">
+            <b>New account type</b>
+            <span>{pm.grantCount}</span>
+          </div>
+          <label className="ad-field">
+            <span>Name</span>
+            <input className="ad-input" value={draft.name ?? ""} onChange={pm.setRoleName} placeholder="For example, Yard supervisor" autoFocus />
+          </label>
+          <div className="ad-field">
+            <span>Scope</span>
+            <div>
+              <Seg
+                size="sm"
+                label="Scope"
+                value={String(onScope?.label || draft.scope || "")}
+                onPick={(id) => scopes.find((s) => s.label === id)?.pick?.()}
+                items={scopes.map((s) => ({ id: String(s.label), label: s.label }))}
+              />
             </div>
-          </>
-        )}
-        {v.admin?.panel?.people?.hasCustomRoles && (
-          <>
-            <div style={{"display":"flex","flexDirection":"column","gap":"6px","marginTop":"11px"}}>
-              {arr(v.admin?.panel?.people?.customRoles).map((r: any, i81: number) => (
-                <Fragment key={i81}>
-                  <div style={{"display":"flex","alignItems":"center","gap":"10px","padding":"9px 12px","background":"var(--accent-faint)","border":"1px solid var(--accent-line)","borderRadius":"var(--r-md,12px)"}}>
-                    <span style={{"flex":"none","fontSize":"12.5px","color":"var(--ink)"}}>
-                      {txt(r?.name)}
-                    </span>
-                    <span style={{"flex":"none","fontSize":"11px","color":"var(--dim)"}}>
-                      {txt(r?.scope)}
-                    </span>
-                    <span style={{"flex":"1"}} />
-                    <span style={{"fontFamily":"var(--mono)","fontSize":"9.5px","color":"var(--faint)"}}>
-                      {txt(r?.grants)}
-                    </span>
-                    <button className="ix3" onClick={r?.remove} title="Remove" style={{"flex":"none","width":"20px","height":"20px","border":"0","borderRadius":"50%","background":"none","color":"var(--faint)","cursor":"pointer","display":"flex","alignItems":"center","justifyContent":"center","transition":"color .2s var(--ease)"}}>
-                      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-                        <path d="M6 6l12 12 M18 6 6 18" />
-                      </svg>
-                    </button>
-                  </div>
-                </Fragment>
+          </div>
+          <div className="ad-field">
+            <span>Permissions</span>
+            <div className="ad-grants">
+              {grants.map((g, i) => (
+                <button
+                  key={g.label}
+                  type="button"
+                  role="checkbox"
+                  aria-checked={!!g.on}
+                  className={g.on ? "ad-grant is-on" : "ad-grant"}
+                  style={{ "--i": i } as CSSProperties}
+                  onClick={g.toggle}
+                >
+                  <span className={g.on ? "ui-check is-on" : "ui-check"} aria-hidden="true">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="m5 12.5 4.5 4.5L19 7.5" />
+                    </svg>
+                  </span>
+                  <span>
+                    <b>{g.label}</b>
+                    <small>{g.meta}</small>
+                  </span>
+                </button>
               ))}
             </div>
-          </>
-        )}
-        <button onClick={v.admin?.panel?.people?.addAccount} style={{"height":"32px","marginTop":"11px","padding":"0 15px","border":"0","borderRadius":"var(--cta-r,9px)","background":"var(--accent-fill,var(--accent))","color":"var(--on-accent)","boxShadow":"var(--accent-glow,none)","fontSize":"12.5px","fontWeight":"500","cursor":"pointer"}}>
-          {"Send invite"}
-        </button>
+          </div>
+          <div className="ad-newrole-foot">
+            <span>Write and external actions still wait for an approval</span>
+            <Btn size="sm" onClick={pm.closeNewRole}>
+              Cancel
+            </Btn>
+            <Btn variant="primary" size="sm" disabled={!pm.canSaveRole} onClick={pm.saveRole}>
+              Create type
+            </Btn>
+          </div>
+        </div>
+      )}
+
+      {pm.hasCustomRoles && (
+        <ul className="ad-customs" aria-label="Custom account types">
+          {customs.map((r) => (
+            <li key={r.name}>
+              <b>{r.name}</b>
+              <span>{r.scope}</span>
+              <em>{r.grants}</em>
+              <IconBtn label={"Remove " + r.name} onClick={r.remove}>
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+                  <path d="M6 6l12 12 M18 6 6 18" />
+                </svg>
+              </IconBtn>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="ad-add-foot">
+        <Btn variant="primary" size="sm" disabled={!pm.canAdd} onClick={pm.addAccount}>
+          Send invite
+        </Btn>
       </div>
-    </>
+    </div>
+  );
+}
+
+function Plus() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+      <path d={PLUS} />
+    </svg>
   );
 }

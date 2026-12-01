@@ -1,305 +1,483 @@
-import { Fragment } from "react";
-import { arr, cat, css, txt } from "../../runtime/template";
+import { useEffect, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Avatar, Btn, Chip, Seg, Tabs, hueOf, type Tone } from "../../components/ui";
+import { arr } from "../../runtime/template";
+import { Ico } from "../pages/work/Ico";
+import "../../styles/tasks.css";
 
-type Props = { v: any };
+/* The work viewer: one right-side sheet for a piece of work.
+   AppShell mounts it for an approval (v.workViewer: the work, the thinking and
+   the trail, then Approve). Work › Tasks mounts it with a task. Both use the
+   Drawer look from ui.css; this sheet adds a footer and leave(then), so a
+   decision slides the sheet away before it lands. */
 
-export default function WorkViewer({ v }: Props) {
+const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
+
+/** "PURCHASE ORDER" → "Purchase order". */
+export const sentence = (s: unknown) => {
+  const t = String(s ?? "");
+  return t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : t;
+};
+
+/** "Mins" is the seed's placeholder for a task with no estimate. */
+export const estimate = (mins: string) => (!mins || /^mins$/i.test(mins) ? "No estimate" : mins);
+
+export const PATH = {
+  play: "M7 4.5v15l13-7.5-13-7.5Z",
+  pause: "M9 5.5v13 M15 5.5v13",
+  arrow: "M5 12h13 M13 6.5 18.5 12 13 17.5",
+  warn: "M12 4.8 21 20H3l9-15.2Z M12 10.5v4 M12 17h.01",
+};
+
+const toneOfDot = (d: unknown): Tone => {
+  const s = String(d ?? "");
+  return /--ok/.test(s) ? "ok" : /--warn/.test(s) ? "warn" : /--bad/.test(s) ? "bad" : "neutral";
+};
+
+/** An avatar from initials (tasks carry "AN", not a full name). */
+export function Who({ ini, name, size = 24 }: { ini: string; name?: string; size?: number }) {
+  const label = name || ini;
+  return (
+    <span
+      className="ui-av"
+      role="img"
+      aria-label={label}
+      title={label}
+      style={{ width: size, height: size, fontSize: Math.max(9, Math.round(size * 0.36)), background: hueOf(label) }}
+    >
+      {ini}
+    </span>
+  );
+}
+
+/* ── the sheet ─────────────────────────────────────────────────────────── */
+
+export type Leave = (then?: () => void) => void;
+
+export function Sheet({ label, title, sub, icon, footer, width = 560, onClose, leaveRef, children }: {
+  label: string;
+  title: ReactNode;
+  sub?: ReactNode;
+  icon?: ReactNode;
+  footer?: ReactNode;
+  width?: number;
+  onClose: () => void;
+  leaveRef?: MutableRefObject<Leave | null>;
+  children: ReactNode;
+}) {
+  const [leaving, setLeaving] = useState(false);
+  const gone = useRef(false);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  const leave = useRef<Leave>(() => {});
+  leave.current = (then) => {
+    if (gone.current) return;
+    gone.current = true;
+    setLeaving(true);
+    window.setTimeout(() => (then ?? closeRef.current)(), 210);
+  };
+  if (leaveRef) leaveRef.current = (then) => leave.current(then);
+
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null;
+    closeBtn.current?.focus({ preventScroll: true });
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") leave.current();
+    };
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("keydown", key);
+      if (back && back.isConnected) back.focus({ preventScroll: true });
+    };
+  }, []);
+
+  // Portalled to the themed root: page entrance animations would otherwise trap a fixed sheet.
+  return createPortal(
+    <div className={cls("ui-drawer", leaving && "is-leaving")} role="dialog" aria-modal="true" aria-label={label}>
+      <div className="ui-scrim" onClick={() => leave.current()} />
+      <aside className="ui-sheet tk-sheet" style={{ width: `min(${width}px, calc(100vw - 24px))` }}>
+        <header className="ui-sheet-head">
+          <div className="tk-sheet-title">
+            {icon && <span className="tk-sheet-icon">{icon}</span>}
+            <div>
+              <h2>{title}</h2>
+              {sub && <p>{sub}</p>}
+            </div>
+          </div>
+          <div className="ui-sheet-actions">
+            <button ref={closeBtn} type="button" className="ui-icon-btn" aria-label="Close" title="Close" onClick={() => leave.current()}>
+              <Ico d="x" size={14} sw={2.2} />
+            </button>
+          </div>
+        </header>
+        <div className="ui-sheet-body">{children}</div>
+        {footer && <footer className="tk-sheet-foot">{footer}</footer>}
+      </aside>
+    </div>,
+    document.querySelector("[data-theme]") || document.body,
+  );
+}
+
+/* ── entry ─────────────────────────────────────────────────────────────── */
+
+export type TaskSheetData = {
+  title: string;
+  client: string;
+  status: string;
+  statuses: string[];
+  statusTone: Tone;
+  priority: string;
+  prioTone: Tone;
+  due: string;
+  late: boolean;
+  day: string;
+  mins: string;
+  who: string;
+  whoName: string;
+  done: boolean;
+  timer: { on: boolean; running: boolean; clock: string; preset: number; toggle: () => void; finish: () => void };
+  approval: { title: string; sub: string; open: () => void } | null;
+  setStatus: (status: string) => void;
+  reopen: () => void;
+  start: () => void;
+};
+
+type Props = { v: any; task?: TaskSheetData | null; onClose?: () => void };
+
+export default function WorkViewer({ v, task, onClose }: Props) {
+  if (task) return <TaskSheet t={task} onClose={onClose ?? (() => {})} />;
+  const w = v?.workViewer;
+  if (!w?.open) return null;
+  return <ApprovalSheet key={w.id} w={w} />;
+}
+
+/* ── an approval: the work, how it got here, who it passed through ─────── */
+
+function ApprovalSheet({ w }: { w: any }) {
+  const leave = useRef<Leave | null>(null);
+  const tabs = arr(w.tabs);
+  const tab = w.onThinking ? "1" : w.onTrail ? "2" : "0";
+  const effects = String(w.effectCount ?? "");
+  return (
+    <Sheet
+      label={String(w.title ?? "Approval")}
+      title={w.title}
+      sub={w.subject}
+      icon={<Ico d={w.kindIcon} size={17} />}
+      width={640}
+      leaveRef={leave}
+      onClose={() => w.close?.()}
+      footer={
+        <>
+          <p>{w.footer}</p>
+          {w.pending && (
+            <>
+              <Btn variant="ghost" onClick={() => leave.current?.()}>
+                Request changes
+              </Btn>
+              <Btn variant="primary" icon={<Ico d="check" size={14} sw={2.2} />} onClick={() => leave.current?.(() => w.approve?.())}>
+                Approve
+              </Btn>
+            </>
+          )}
+          {w.decided && (
+            <Chip tone="ok" dot>
+              Decided
+            </Chip>
+          )}
+        </>
+      }
+    >
+      <div className="tk-wv-chips">
+        {w.label && <Chip tone="accent">{sentence(w.label)}</Chip>}
+        {w.age && (
+          <Chip>
+            <Ico d="clock" size={12} />
+            {w.age}
+          </Chip>
+        )}
+        {effects && (
+          <Chip tone={/^no effects/i.test(effects) ? "ok" : "warn"} dot>
+            {effects}
+          </Chip>
+        )}
+      </div>
+      {w.hasFacts && (
+        <div className="tk-wv-facts">
+          {arr(w.facts).map((f: any) => (
+            <div key={f.label} className="tk-wv-fact">
+              <span>{f.label}</span>
+              <b>{f.value}</b>
+            </div>
+          ))}
+        </div>
+      )}
+      <Tabs label="Approval detail" value={tab} onPick={(id) => tabs[Number(id)]?.pick?.()} items={tabs.map((t: any, i: number) => ({ id: String(i), label: t.label }))} />
+      {w.onWork && <TheWork w={w} />}
+      {w.onThinking && <Thinking w={w} />}
+      {w.onTrail && <Trail w={w} />}
+    </Sheet>
+  );
+}
+
+function TheWork({ w }: { w: any }) {
+  const cols = arr(w.cols);
+  const right = cols.map((c: any) => /text-align:\s*right/.test(String(c?.style ?? "")));
+  const grid = cols.map((_: any, i: number) => (i === 0 ? "minmax(0,2.2fr)" : "minmax(0,1fr)")).join(" ");
+  const totals = arr(w.totals);
   return (
     <>
-      <div onClick={v.workViewer?.close} style={{"position":"fixed","inset":"0","zIndex":"60","background":"var(--scrim)","backdropFilter":"blur(30px) saturate(1.2)","animation":"scrimIn .3s var(--ease) both"}} />
-      <div style={{"position":"fixed","inset":"0","zIndex":"61","display":"flex","alignItems":"center","justifyContent":"center","padding":"30px 24px","pointerEvents":"none"}}>
-        <div style={{"pointerEvents":"auto","width":"min(880px,100%)","maxHeight":"min(86vh,900px)","display":"flex","flexDirection":"column","background":"var(--overlay)","border":"1px solid var(--border-strong)","borderRadius":"var(--card-r,18px)","boxShadow":"0 44px 120px rgba(0,0,0,.6),inset 0 1px 0 var(--glass-highlight)","backdropFilter":"blur(40px) saturate(1.4)","overflow":"hidden","animation":"panelIn .4s cubic-bezier(.16,1,.3,1) both"}}>
-          <div style={{"flex":"none","padding":"20px 24px 16px","borderBottom":"1px solid var(--border)"}}>
-            <div style={{"display":"flex","alignItems":"center","gap":"10px"}}>
-              <span style={{"width":"26px","height":"26px","flex":"none","borderRadius":"var(--r-sm,9px)","background":"var(--accent-faint)","border":"1px solid var(--accent-line)","color":"var(--accent)","display":"flex","alignItems":"center","justifyContent":"center"}}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <path d={v.workViewer?.kindIcon} />
-                </svg>
-              </span>
-              <span style={{"fontFamily":"var(--mono)","fontSize":"9px","letterSpacing":"0.14em","color":"var(--accent)"}}>
-                {txt(v.workViewer?.label)}
-              </span>
-              <span style={{"fontFamily":"var(--mono)","fontSize":"9px","letterSpacing":"0.1em","color":"var(--faint)"}}>
-                {txt(v.workViewer?.age)}
-              </span>
-              <span style={css(v.workViewer?.effectStyle)}>
-                {txt(v.workViewer?.effectCount)}
-              </span>
-              <span style={{"flex":"1"}} />
-              <button className="ixm" onClick={v.workViewer?.close} aria-label="Close" style={{"width":"28px","height":"28px","border":"1px solid var(--border)","borderRadius":"var(--r-ctl,10px)","background":"var(--surface)","color":"var(--dim)","cursor":"pointer","display":"flex","alignItems":"center","justifyContent":"center","transition":"color .2s var(--ease),border-color .2s var(--ease)"}}>
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-                  <path d="M6 6l12 12 M18 6 6 18" />
-                </svg>
-              </button>
-            </div>
-            <div style={{"fontSize":"19px","fontWeight":"500","letterSpacing":"-.5px","marginTop":"9px"}}>
-              {txt(v.workViewer?.title)}
-            </div>
-            <div style={{"fontSize":"12.5px","color":"var(--dim)","marginTop":"4px"}}>
-              {txt(v.workViewer?.subject)}
-            </div>
-            {v.workViewer?.hasFacts && (
-              <>
-                <div style={{"display":"flex","flexWrap":"wrap","gap":"10px","marginTop":"14px"}}>
-                  {arr(v.workViewer?.facts).map((f: any, i121: number) => (
-                    <Fragment key={i121}>
-                      <div style={{"flex":"1 1 140px","minWidth":"0","padding":"10px 13px","background":"var(--surface-2)","border":"1px solid var(--border)","borderRadius":"var(--r-md,13px)"}}>
-                        <div style={{"fontFamily":"var(--mono)","fontSize":"9px","letterSpacing":"0.12em","color":"var(--faint)","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                          {txt(f?.label)}
-                        </div>
-                        <div style={{"fontSize":"14px","color":"var(--ink)","marginTop":"5px","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                          {txt(f?.value)}
-                        </div>
-                      </div>
-                    </Fragment>
-                  ))}
-                </div>
-              </>
-            )}
-            <div style={{"display":"flex","gap":"4px","marginTop":"14px","padding":"3px","background":"var(--surface-2)","border":"1px solid var(--border)","borderRadius":"6px","width":"fit-content"}}>
-              {arr(v.workViewer?.tabs).map((t: any, i122: number) => (
-                <Fragment key={i122}>
-                  <button onClick={t?.pick} style={css(t?.style)}>
-                    {txt(t?.label)}
-                  </button>
-                </Fragment>
+      <section className="tk-wv-panel">
+        <h3>{w.headline}</h3>
+        <p>{w.sub}</p>
+        {w.isDoc && (
+          <div className="tk-wv-doc">
+            {arr(w.doc).map((d: any) => (
+              <div key={d.heading}>
+                <h4>{d.heading}</h4>
+                <p>{d.body}</p>
+              </div>
+            ))}
+          </div>
+        )}
+        {w.isTable && (
+          <div className="tk-wv-table" style={{ "--cols": grid } as CSSProperties}>
+            <div className="tk-wv-tr is-head">
+              {cols.map((c: any, i: number) => (
+                <span key={i} className={right[i] ? "is-r" : undefined}>
+                  {c.label}
+                </span>
               ))}
             </div>
-          </div>
-          <div data-scroll-work="" style={{"flex":"1","minHeight":"0","overflowY":"auto","padding":"20px 24px 24px"}}>
-            {v.workViewer?.onWork && (
-              <>
-                <div style={{"padding":"18px 20px","background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)","animation":"expandIn .28s var(--ease) both"}}>
-                  <div style={{"fontSize":"15px","fontWeight":"500","letterSpacing":"-.3px"}}>
-                    {txt(v.workViewer?.headline)}
-                  </div>
-                  <div style={{"fontSize":"12px","color":"var(--dim)","marginTop":"4px"}}>
-                    {txt(v.workViewer?.sub)}
-                  </div>
-                  {v.workViewer?.isDoc && (
-                    <>
-                      <div style={{"display":"flex","flexDirection":"column","gap":"16px","marginTop":"18px","paddingTop":"16px","borderTop":"1px solid var(--border)"}}>
-                        {arr(v.workViewer?.doc).map((d: any, i123: number) => (
-                          <Fragment key={i123}>
-                            <div>
-                              <div style={{"fontFamily":"var(--mono)","fontSize":"9px","letterSpacing":"0.13em","color":"var(--faint)"}}>
-                                {txt(d?.heading)}
-                              </div>
-                              <div style={{"fontSize":"13.5px","lineHeight":"1.68","color":"var(--body)","marginTop":"7px","textWrap":"pretty"}}>
-                                {txt(d?.body)}
-                              </div>
-                            </div>
-                          </Fragment>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                  {v.workViewer?.isTable && (
-                    <>
-                      <div style={{"marginTop":"16px","border":"1px solid var(--border)","borderRadius":"var(--r-sm,9px)","overflow":"hidden"}}>
-                        <table style={{"width":"100%","borderCollapse":"collapse"}}>
-                          <thead>
-                            <tr style={{"background":"var(--surface-2)"}}>
-                              {arr(v.workViewer?.cols).map((c: any, i124: number) => (
-                                <Fragment key={i124}>
-                                  <th style={css(c?.style)}>
-                                    {txt(c?.label)}
-                                  </th>
-                                </Fragment>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {arr(v.workViewer?.rows).map((r: any, i125: number) => (
-                              <Fragment key={i125}>
-                                <tr style={css(r?.style)}>
-                                  {arr(r?.cells).map((c: any, i126: number) => (
-                                    <Fragment key={i126}>
-                                      <td style={css(c?.style)}>
-                                        {txt(c?.v)}
-                                      </td>
-                                    </Fragment>
-                                  ))}
-                                </tr>
-                              </Fragment>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </>
-                  )}
-                  {v.workViewer?.isDiff && (
-                    <>
-                      <div style={{"display":"flex","flexDirection":"column","gap":"8px","marginTop":"16px"}}>
-                        {arr(v.workViewer?.diff).map((d: any, i127: number) => (
-                          <Fragment key={i127}>
-                            <div style={css(d?.rowStyle)}>
-                              <span style={{"flex":"1","minWidth":"0","fontSize":"12.5px","color":"var(--dim)"}}>
-                                {txt(d?.field)}
-                              </span>
-                              <span style={css(d?.fromStyle)}>
-                                {txt(d?.from)}
-                              </span>
-                              {d?.changed && (
-                                <>
-                                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--faint)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{"flex":"none"}}>
-                                    <path d="M5 12h13 M13 6.5 18.5 12 13 17.5" />
-                                  </svg>
-                                  <span style={css(d?.toStyle)}>
-                                    {txt(d?.to)}
-                                  </span>
-                                </>
-                              )}
-                              {d?.same && (
-                                <>
-                                  <span style={{"fontFamily":"var(--mono)","fontSize":"9px","letterSpacing":"0.1em","color":"var(--faint)"}}>
-                                    {"UNCHANGED"}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </Fragment>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                  {v.workViewer?.hasTotals && (
-                    <>
-                      <div style={{"marginTop":"16px"}}>
-                        {arr(v.workViewer?.totals).map((t: any, i128: number) => (
-                          <Fragment key={i128}>
-                            <div style={css(t?.style)}>
-                              <span style={css(t?.labelStyle)}>
-                                {txt(t?.label)}
-                              </span>
-                              <span style={css(t?.valueStyle)}>
-                                {txt(t?.value)}
-                              </span>
-                            </div>
-                          </Fragment>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
-                <div style={{"display":"flex","alignItems":"flex-start","gap":"11px","marginTop":"12px","padding":"14px 16px","background":"var(--warn-soft)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)"}}>
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{"flex":"none","marginTop":"1px","color":"var(--ink)","opacity":".75"}}>
-                    <path d="M12 4.8 21 20H3l9-15.2Z M12 10.5v4 M12 17h.01" />
-                  </svg>
-                  <span style={{"flex":"1","minWidth":"0","display":"block"}}>
-                    <span style={{"display":"block","fontFamily":"var(--mono)","fontSize":"9px","letterSpacing":"0.13em","color":"var(--ink)","opacity":".7"}}>
-                      {"WHAT IS NOT COVERED"}
-                    </span>
-                    <span style={{"display":"block","fontSize":"12.5px","lineHeight":"1.6","color":"var(--ink)","marginTop":"5px"}}>
-                      {txt(v.workViewer?.risk)}
-                    </span>
+            {arr(w.rows).map((r: any, ri: number) => (
+              <div key={ri} className="tk-wv-tr" style={{ "--i": ri } as CSSProperties}>
+                {arr(r.cells).map((c: any, ci: number) => (
+                  <span key={ci} className={right[ci] ? "is-r" : undefined}>
+                    {c.v}
                   </span>
-                </div>
-              </>
-            )}
-            {v.workViewer?.onThinking && (
-              <>
-                <div style={{"animation":"expandIn .28s var(--ease) both"}}>
-                  <div style={{"fontFamily":"var(--mono)","fontSize":"9px","letterSpacing":"0.13em","color":"var(--faint)"}}>
-                    {"HOW IT GOT HERE"}
-                  </div>
-                  <div style={{"display":"flex","flexDirection":"column","gap":"2px","marginTop":"12px"}}>
-                    {arr(v.workViewer?.thinking).map((t: any, i129: number) => (
-                      <Fragment key={i129}>
-                        <div style={{"display":"flex","gap":"13px"}}>
-                          <span style={{"flex":"none","display":"flex","flexDirection":"column","alignItems":"center","width":"22px"}}>
-                            <span style={{"width":"22px","height":"22px","borderRadius":"8px","background":"var(--accent-faint)","border":"1px solid var(--accent-line)","color":"var(--accent)","display":"flex","alignItems":"center","justifyContent":"center","fontFamily":"var(--mono)","fontSize":"9.5px"}}>
-                              {txt(t?.n)}
-                            </span>
-                            <span style={{"flex":"1","width":"1px","background":"var(--border)","minHeight":"10px"}} />
-                          </span>
-                          <span style={{"flex":"1","minWidth":"0","display":"block","paddingBottom":"16px"}}>
-                            <span style={{"display":"block","fontSize":"13.5px","color":"var(--ink)"}}>
-                              {txt(t?.step)}
-                            </span>
-                            <span style={{"display":"block","fontSize":"12.5px","color":"var(--dim)","lineHeight":"1.6","marginTop":"3px"}}>
-                              {txt(t?.detail)}
-                            </span>
-                          </span>
-                        </div>
-                      </Fragment>
-                    ))}
-                  </div>
-                  <div style={{"fontFamily":"var(--mono)","fontSize":"9px","letterSpacing":"0.13em","color":"var(--faint)","marginTop":"6px"}}>
-                    {"TOOLS THAT RAN OR WILL RUN"}
-                  </div>
-                  <div style={{"display":"flex","flexWrap":"wrap","gap":"7px","marginTop":"11px"}}>
-                    {arr(v.workViewer?.tools).map((t: any, i130: number) => (
-                      <Fragment key={i130}>
-                        <span style={css(t?.style)}>
-                          <span style={{"fontFamily":"var(--mono)","fontSize":"11.5px","color":"var(--body)"}}>
-                            {txt(t?.name)}
-                          </span>
-                          <span style={css(t?.effectStyle)}>
-                            {txt(t?.effect)}
-                          </span>
-                        </span>
-                      </Fragment>
-                    ))}
-                  </div>
-                  <div style={{"fontSize":"11.5px","color":"var(--faint)","lineHeight":"1.6","marginTop":"12px"}}>
-                    {"Reads already ran. Anything marked write or external runs only after you approve."}
-                  </div>
-                </div>
-              </>
-            )}
-            {v.workViewer?.onTrail && (
-              <>
-                <div style={{"animation":"expandIn .28s var(--ease) both"}}>
-                  <div style={{"fontFamily":"var(--mono)","fontSize":"9px","letterSpacing":"0.13em","color":"var(--faint)"}}>
-                    {"WHO IT PASSED THROUGH"}
-                  </div>
-                  <div style={{"display":"flex","flexDirection":"column","gap":"8px","marginTop":"12px"}}>
-                    {arr(v.workViewer?.steps).map((s: any, i131: number) => (
-                      <Fragment key={i131}>
-                        <div style={{"display":"flex","alignItems":"center","gap":"11px","padding":"12px 14px","background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--r-md,12px)"}}>
-                          <span style={css(cat("width:7px;height:7px;flex:none;border-radius:2px;background:", s?.dot))} />
-                          <span style={{"flex":"1","minWidth":"0","fontSize":"13px","color":"var(--ink)"}}>
-                            {txt(s?.who)}
-                          </span>
-                          <span style={{"fontFamily":"var(--mono)","fontSize":"10.5px","color":"var(--faint)"}}>
-                            {txt(s?.state)}
-                          </span>
-                        </div>
-                      </Fragment>
-                    ))}
-                  </div>
-                </div>
-              </>
-            )}
+                ))}
+              </div>
+            ))}
           </div>
-          <div style={{"flex":"none","display":"flex","alignItems":"center","gap":"10px","padding":"16px 24px","borderTop":"1px solid var(--border)","background":"var(--surface-faint)"}}>
-            <span style={{"flex":"1","minWidth":"0","fontSize":"11.5px","color":"var(--faint)"}}>
-              {txt(v.workViewer?.footer)}
-            </span>
-            {v.workViewer?.pending && (
-              <>
-                <button className="ixz" onClick={v.workViewer?.close} style={{"height":"34px","padding":"0 14px","border":"1px solid var(--border)","borderRadius":"var(--r-ctl,9px)","background":"none","fontSize":"12.5px","color":"var(--ink)","cursor":"pointer","transition":"border-color .2s var(--ease)"}}>
-                  {"Request changes"}
-                </button>
-                <button className="ixp" onClick={v.workViewer?.approve} style={{"height":"34px","padding":"0 18px","border":"0","borderRadius":"var(--cta-r,9px)","background":"var(--accent-fill,var(--accent))","color":"var(--on-accent)","boxShadow":"var(--accent-glow,none)","fontSize":"13px","fontWeight":"500","cursor":"pointer","transition":"background .2s var(--ease),transform .18s var(--ease)"}}>
-                  {"Approve"}
-                </button>
-              </>
-            )}
-            {v.workViewer?.decided && (
-              <>
-                <span style={{"display":"flex","alignItems":"center","gap":"7px","height":"34px","padding":"0 15px","border":"1px solid var(--accent-line)","borderRadius":"var(--r-md,12px)","background":"var(--accent-faint)","fontSize":"12.5px","color":"var(--ink)"}}>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="m5 12.5 4.5 4.5L19 7.5" />
-                  </svg>
-                  {"Decided"}
-                </span>
-              </>
-            )}
+        )}
+        {w.isDiff && (
+          <div className="tk-wv-diff">
+            {arr(w.diff).map((d: any) => (
+              <div key={d.field} className={cls("tk-wv-diffrow", d.same && "is-same")}>
+                <span>{d.field}</span>
+                <span className="tk-wv-from">{d.from}</span>
+                {d.changed ? (
+                  <>
+                    <Ico d={PATH.arrow} size={13} sw={1.9} />
+                    <span className="tk-wv-to">{d.to}</span>
+                  </>
+                ) : (
+                  <Chip>Unchanged</Chip>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        {w.hasTotals && (
+          <div className="tk-wv-totals">
+            {totals.map((t: any, i: number) => (
+              <div key={t.label} className={cls("tk-wv-total", i === totals.length - 1 && "is-last")}>
+                <span>{t.label}</span>
+                <b>{t.value}</b>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      {w.risk && (
+        <div className="tk-wv-risk">
+          <Ico d={PATH.warn} size={15} sw={1.9} />
+          <div>
+            <b>What is not covered</b>
+            {w.risk}
           </div>
         </div>
-      </div>
+      )}
     </>
+  );
+}
+
+function Thinking({ w }: { w: any }) {
+  const steps = arr(w.thinking);
+  return (
+    <section className="tk-wv-panel">
+      <h3>How it got here</h3>
+      <p>Each check Pulse ran before this reached you</p>
+      <ol className="tk-wv-steps">
+        {steps.map((t: any, i: number) => (
+          <li key={i} className="tk-wv-step" style={{ "--i": i } as CSSProperties}>
+            <span className="tk-wv-step-n">
+              <b>{t.n}</b>
+              {i < steps.length - 1 && <i />}
+            </span>
+            <span className="tk-wv-step-text">
+              <b>{t.step}</b>
+              <span>{t.detail}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+      <h4 className="tk-wv-h">Tools that ran or will run</h4>
+      <div className="tk-wv-tools">
+        {arr(w.tools).map((t: any) => (
+          <Chip key={t.name} tone={t.effect === "external" ? "bad" : t.effect === "write" ? "warn" : "neutral"}>
+            <b>{t.name}</b>
+            {t.effect}
+          </Chip>
+        ))}
+      </div>
+      <p className="tk-wv-note">Reads already ran. Anything marked write or external runs only after you approve.</p>
+    </section>
+  );
+}
+
+function Trail({ w }: { w: any }) {
+  return (
+    <section className="tk-wv-panel">
+      <h3>Who it passed through</h3>
+      <p>Every step is written against the person who took it</p>
+      <ol className="tk-wv-trail">
+        {arr(w.steps).map((s: any, i: number) => (
+          <li key={i} className="tk-wv-person" style={{ "--i": i } as CSSProperties}>
+            <Avatar name={String(s.who)} size={28} />
+            <b>{s.who}</b>
+            <Chip tone={toneOfDot(s.dot)} dot>
+              {s.state}
+            </Chip>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/* ── a task: status, the facts, the focus timer, a linked approval ─────── */
+
+function TaskSheet({ t, onClose }: { t: TaskSheetData; onClose: () => void }) {
+  const leave = useRef<Leave | null>(null);
+  const timer = t.timer;
+  return (
+    <Sheet
+      label={t.title}
+      title={t.title}
+      sub={t.client}
+      icon={<Ico d="checkbox" size={17} />}
+      width={540}
+      leaveRef={leave}
+      onClose={onClose}
+      footer={
+        <>
+          <p>{t.done ? "Done. Reopen it to put it back on the board." : `Assigned to ${t.whoName}.`}</p>
+          {t.done ? (
+            <Btn variant="primary" icon={<Ico d="restore" size={14} />} onClick={t.reopen}>
+              Reopen
+            </Btn>
+          ) : (
+            <Btn variant="primary" icon={<Ico d="check" size={14} sw={2.2} />} onClick={() => t.setStatus("Done")}>
+              Mark done
+            </Btn>
+          )}
+        </>
+      }
+    >
+      <div className="tk-wv-chips">
+        <Chip tone={t.statusTone} dot>
+          {t.status}
+        </Chip>
+        <Chip tone={t.prioTone}>
+          <Ico d="flag" size={11} />
+          {t.priority}
+        </Chip>
+        {t.late && !t.done && <Chip tone="bad">Overdue</Chip>}
+      </div>
+      <div className="tk-ts-row">
+        <span className="tk-ts-label">Status</span>
+        <Seg size="sm" label="Status" value={t.status} onPick={t.setStatus} items={t.statuses.map((s) => ({ id: s, label: s }))} />
+      </div>
+      <div className="tk-wv-facts is-2">
+        <div className="tk-wv-fact">
+          <span>Owner</span>
+          <b>
+            <Who ini={t.who} name={t.whoName} size={20} />
+            {t.whoName}
+          </b>
+        </div>
+        <div className="tk-wv-fact">
+          <span>Due</span>
+          <b className={t.late && !t.done ? "is-late" : undefined}>{t.due}</b>
+        </div>
+        <div className="tk-wv-fact">
+          <span>Estimate</span>
+          <b>{estimate(t.mins)}</b>
+        </div>
+        <div className="tk-wv-fact">
+          <span>Planned for</span>
+          <b>{t.day}</b>
+        </div>
+      </div>
+      <div className={cls("tk-ts-timer", timer.on && "is-on")}>
+        <div>
+          <b>
+            {timer.on && timer.running && <i className="tk-live" />}
+            {timer.on ? `${timer.clock} left` : "Focus timer"}
+          </b>
+          <span>
+            {timer.on
+              ? timer.running
+                ? "Running on this task. Finishing logs the minutes against it."
+                : "Paused on this task."
+              : t.done
+                ? "This task is done."
+                : `Start a ${timer.preset} minute session. The minutes are logged against this task.`}
+          </span>
+        </div>
+        {timer.on ? (
+          <>
+            <Btn size="sm" icon={<Ico d={timer.running ? PATH.pause : PATH.play} size={12} />} onClick={timer.toggle}>
+              {timer.running ? "Pause" : "Resume"}
+            </Btn>
+            <Btn size="sm" variant="ghost" onClick={timer.finish}>
+              Finish
+            </Btn>
+          </>
+        ) : (
+          !t.done && (
+            <Btn size="sm" icon={<Ico d={PATH.play} size={12} />} onClick={t.start}>
+              Start
+            </Btn>
+          )
+        )}
+      </div>
+      {t.approval && (
+        <div className="tk-ts-row">
+          <span className="tk-ts-label">Linked approval</span>
+          <div className="tk-ts-link">
+            <div>
+              <b>{t.approval.title}</b>
+              <span>{t.approval.sub}</span>
+            </div>
+            <Btn
+              size="sm"
+              icon={<Ico d="eye" size={14} />}
+              onClick={() => {
+                const open = t.approval?.open;
+                leave.current?.(() => {
+                  onClose();
+                  open?.();
+                });
+              }}
+            >
+              Open
+            </Btn>
+          </div>
+        </div>
+      )}
+    </Sheet>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Btn, IconBtn, Seg } from "../../../../components/ui";
 import { Ico } from "../Ico";
 import * as M from "./model";
 
@@ -16,8 +17,8 @@ export function useEscape(fn: () => void) {
   }, []);
 }
 
-/* Overlays render into the themed app root: .ws-page keeps filter:blur(0) after its
-   entrance animation, which would otherwise trap position:fixed children. */
+/* Overlays render into the themed app root, so no page transform or filter can
+   ever trap a position:fixed child. */
 export function Overlay({ children }: { children: ReactNode }) {
   return createPortal(children, document.querySelector(".sc-host > [data-theme]") ?? document.body);
 }
@@ -28,14 +29,14 @@ export function Modal({ title, sub, onClose, children, foot, narrow, alert }: {
   useEscape(onClose);
   return (
     <Overlay>
-      <div className="ws-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-        <div className={"ws-modal" + (narrow ? " sg-narrow" : "")} role={alert ? "alertdialog" : "dialog"} aria-modal="true" aria-label={title}>
+      <div className="ws-scrim sg-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+        <div className={"sg-modal" + (narrow ? " sg-narrow" : "")} role={alert ? "alertdialog" : "dialog"} aria-modal="true" aria-label={title}>
           <div className="sg-modal-head">
             <div>
-              <h2 className="ws-h2">{title}</h2>
+              <h2>{title}</h2>
               {sub && <p>{sub}</p>}
             </div>
-            <button className="ws-btn ws-btn-ghost ws-icon-btn" onClick={onClose} aria-label="Close"><Ico d="x" size={14} /></button>
+            <IconBtn label="Close" onClick={onClose}><Ico d="x" size={14} /></IconBtn>
           </div>
           {children}
           {foot && <div className="sg-modal-foot">{foot}</div>}
@@ -136,20 +137,25 @@ export function AdoptModal({ onClose, onAdopt }: { onClose: () => void; onAdopt:
       sub="How your signature and initials appear on everything you sign in Pulse."
       onClose={onClose}
       foot={<>
-        <button className="ws-btn" onClick={onClose}>Cancel</button>
-        <button className="ws-btn ws-btn-accent" disabled={!ok} onClick={adopt}><Ico d="pen" size={14} />Adopt and sign</button>
+        <Btn onClick={onClose}>Cancel</Btn>
+        <Btn variant="primary" icon={<Ico d="pen" size={14} />} disabled={!ok} onClick={adopt}>Adopt and sign</Btn>
       </>}
     >
       <div className="sg-modal-body">
-        <div className="ws-seg" role="group" aria-label="Signature style">
-          <button aria-pressed={tab === "type"} onClick={() => setTab("type")}><Ico d="text" size={13} />Type</button>
-          <button aria-pressed={tab === "draw"} onClick={() => setTab("draw")}><Ico d="pen" size={13} />Draw</button>
-        </div>
+        <Seg
+          label="Signature style"
+          value={tab}
+          onPick={(id) => setTab(id as "type" | "draw")}
+          items={[
+            { id: "type", label: <><Ico d="text" size={13} />Type</> },
+            { id: "draw", label: <><Ico d="pen" size={13} />Draw</> },
+          ]}
+        />
         {tab === "type" ? (
           <>
             <div>
-              <label className="ws-label" htmlFor="sg-sig-name">Full name</label>
-              <input id="sg-sig-name" className="ws-field" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
+              <label className="sg-label" htmlFor="sg-sig-name">Full name</label>
+              <input id="sg-sig-name" className="sg-input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
             </div>
             <div className="sg-preview" aria-hidden="true">
               <span>{clean || " "}</span>

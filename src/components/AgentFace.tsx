@@ -1,14 +1,19 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { css } from "../runtime/template";
 import { FACE_TINTS } from "../logic/data";
-import { eyePose, REST, trackFace } from "./agentGaze";
+import { HELLO_MS, calm, eyePose, helloFace, pokeFace, restOf, trackFace } from "./agentGaze";
 import type { GazeEye, GazeSpec } from "./agentGaze";
 import "../styles/agent-face.css";
 
-/* Twelve flat, evenly lit shells, each with its own kind of eyes.
-   The shell is the agent's own bright colour and the eyes its deep partner.
-   The state lives in the status light on the shoulder, cut out from the shell. */
+/* Every agent is the same character: a ball with two eyes.
+   - flat: the agent's own bright colour, eyes in its deep tone. For lists, rows, chips and charts,
+     wherever several agents show together.
+   - hero: a white ball lit from the top. Its lower half takes the state colour and a soft halo sits
+     behind it. For the one agent in focus.
+   State shows three ways at once: the eyes (their shape and where they look), the colour, and the
+   badge on the top-left shoulder, cut out of the body so it sits on any background.
+   Design: docs/superpowers/specs/2026-12-01-agent-presence-design.md */
 const STATES: Record<string, string> = {
   working: "#6aa6f0", thinking: "#e8b23a", waiting: "#9d7cf0",
   complete: "#4fd48a", attention: "#e8705a", idle: "#7c8087"
@@ -16,58 +21,24 @@ const STATES: Record<string, string> = {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Rounded box with elliptical corners [rx, ry]: tl, tr, br, bl. */
-function box(x: number, y: number, w: number, h: number, c: [number, number][]): string {
-  const [tl, tr, br, bl] = c;
-  return "M" + r2(x + tl[0]) + " " + y + "H" + r2(x + w - tr[0])
-    + "A" + tr[0] + " " + tr[1] + " 0 0 1 " + r2(x + w) + " " + r2(y + tr[1]) + "V" + r2(y + h - br[1])
-    + "A" + br[0] + " " + br[1] + " 0 0 1 " + r2(x + w - br[0]) + " " + r2(y + h) + "H" + r2(x + bl[0])
-    + "A" + bl[0] + " " + bl[1] + " 0 0 1 " + x + " " + r2(y + h - bl[1]) + "V" + r2(y + tl[1])
-    + "A" + tl[0] + " " + tl[1] + " 0 0 1 " + r2(x + tl[0]) + " " + y + "Z";
+function rounded(x: number, y: number, w: number, h: number, r: number): string {
+  return "M" + r2(x + r) + " " + y + "H" + r2(x + w - r) + "A" + r + " " + r + " 0 0 1 " + r2(x + w) + " " + r2(y + r)
+    + "V" + r2(y + h - r) + "A" + r + " " + r + " 0 0 1 " + r2(x + w - r) + " " + r2(y + h) + "H" + r2(x + r)
+    + "A" + r + " " + r + " 0 0 1 " + x + " " + r2(y + h - r) + "V" + r2(y + r) + "A" + r + " " + r + " 0 0 1 " + r2(x + r) + " " + y + "Z";
 }
-const rounded = (x: number, y: number, w: number, h: number, r: number) => box(x, y, w, h, [[r, r], [r, r], [r, r], [r, r]]);
 /** Centred pill (a circle when w = h). */
 const pill = (w: number, h: number) => rounded(-w / 2, -h / 2, w, h, Math.min(w, h) / 2);
 
-function squircle(a: number, b: number, n: number): string {
-  let d = "";
-  for (let i = 0; i < 72; i++) {
-    const t = (i / 72) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t);
-    const x = 50 + a * Math.sign(c) * Math.pow(Math.abs(c), 2 / n);
-    const y = 50 + b * Math.sign(s) * Math.pow(Math.abs(s), 2 / n);
-    d += (i ? "L" : "M") + r2(x) + " " + r2(y);
-  }
-  return d + "Z";
-}
-
-/** Smooth closed curve through points on a wobbly ellipse. */
-function pebble(radii: number[], rx: number, ry: number, turn: number): string {
-  const n = radii.length;
-  const p = radii.map((k, i) => {
-    const a = turn + (i / n) * Math.PI * 2;
-    return [50 + Math.cos(a) * rx * k, 50 + Math.sin(a) * ry * k];
-  });
-  let d = "M" + r2(p[0][0]) + " " + r2(p[0][1]);
-  for (let i = 0; i < n; i++) {
-    const p0 = p[(i - 1 + n) % n], p1 = p[i], p2 = p[(i + 1) % n], p3 = p[(i + 2) % n];
-    d += "C" + r2(p1[0] + (p2[0] - p0[0]) / 6) + " " + r2(p1[1] + (p2[1] - p0[1]) / 6)
-      + " " + r2(p2[0] - (p3[0] - p1[0]) / 6) + " " + r2(p2[1] - (p3[1] - p1[1]) / 6)
-      + " " + r2(p2[0]) + " " + r2(p2[1]);
-  }
-  return d + "Z";
-}
-
-const CIRCLE = rounded(6, 6, 88, 88, 44);
-
-type EyeKind = { d: string; ex: number; ey: number; rot?: number };
+/** rot turns each eye; mirrored by default (a frown or a brow), the same way for both when `same`. */
+type EyeKind = { d: string; ex: number; ey: number; rot?: number; same?: boolean };
 const pair = (k: EyeKind): GazeEye[] => k.ex
-  ? [{ex: -k.ex, ey: k.ey, rot: k.rot}, {ex: k.ex, ey: k.ey, rot: k.rot ? -k.rot : 0}]
+  ? [{ex: -k.ex, ey: k.ey, rot: k.rot}, {ex: k.ex, ey: k.ey, rot: k.rot ? (k.same ? k.rot : -k.rot) : 0}]
   : [{ex: 0, ey: k.ey}];
 
 const EYES: Record<string, EyeKind> = {
-  capsule:  {d: pill(10.5, 19), ex: .34, ey: .07},
-  dot:      {d: pill(11.5, 11.5), ex: .34, ey: .05},
-  small:    {d: pill(9.5, 9.5), ex: .36, ey: .3},
+  capsule:  {d: pill(11.5, 22), ex: .34, ey: .07},
+  dot:      {d: pill(12, 12), ex: .34, ey: .05},
+  small:    {d: pill(9.5, 9.5), ex: .3, ey: .2},
   round:    {d: pill(16, 16), ex: .38, ey: .05},
   bean:     {d: pill(16.5, 10.5), ex: .38, ey: .05},
   slit:     {d: pill(17, 5.5), ex: .4, ey: .03},
@@ -77,29 +48,38 @@ const EYES: Record<string, EyeKind> = {
   // Flat-bottomed half moons read as a smile; flat-topped ones as a lowered lid.
   moon:     {d: "M-8 3.6A8 8.6 0 0 1 8 3.6Z", ex: .38, ey: .04},
   lid:      {d: "M-6.5 -5.5H6.5V0A6.5 6.5 0 0 1 -6.5 0Z", ex: .36, ey: .06},
-  tilt:     {d: "M-5.8 0A5.8 9 0 1 0 5.8 0A5.8 9 0 1 0 -5.8 0Z", ex: .34, ey: .08, rot: 14}
+  tilt:     {d: "M-5.8 0A5.8 9 0 1 0 5.8 0A5.8 9 0 1 0 -5.8 0Z", ex: .34, ey: .08, rot: 14},
+  // The agent in focus: two tall pills, set close, a little above the middle.
+  pill:     {d: pill(12.5, 25), ex: .3, ey: .1},
+  // What a state does to any agent's eyes, whatever its own style.
+  dash:     {d: pill(17, 6), ex: .36, ey: .02},
+  happy:    {d: pill(10.5, 17), ex: .33, ey: .08, rot: 18, same: true}
+};
+const MOOD_EYES: Record<string, string> = {attention: "dash", complete: "happy"};
+/** Lowered lids: what a face does when it has been poked once too often. */
+const GLARE = "M-8 -3.5H8V0A8 6.5 0 0 1 -8 0Z";
+
+/* `shape` used to change the outline. Every agent is a ball now, so it picks the eyes: the
+   agent's own look, kept under the ids agents already store. travel is how far the eyes may turn. */
+const STYLES: Record<string, { eye: string; travel: number }> = {
+  "crown-pebble":      {eye: "capsule", travel: 1},
+  "executive-capsule": {eye: "dot", travel: .9},
+  "shield":            {eye: "tilt", travel: .85},
+  "glass-visor":       {eye: "visor", travel: .62},
+  "control-cube":      {eye: "block", travel: .85},
+  "low-dome":          {eye: "moon", travel: .9},
+  "offset-pebble":     {eye: "bean", travel: .9},
+  "rim-capsule":       {eye: "slit", travel: .85},
+  "wide-eyed":         {eye: "round", travel: .85},
+  "precision-brow":    {eye: "lid", travel: .85},
+  "tall-unit":         {eye: "small", travel: .8},
+  "soft-asymmetric":   {eye: "single", travel: .8}
 };
 
-type Variant = { body: string; light: [number, number]; gaze: Omit<GazeSpec, "eyes">; eye: string };
-
-const VARIANTS: Record<string, Variant> = {
-  "crown-pebble":      {body: squircle(44, 42, 2.7), light: [83, 18], gaze: {sx: 40, sy: 38, cx: 50, cy: 50, travel: 1}, eye: "capsule"},
-  "executive-capsule": {body: rounded(6, 13, 88, 74, 30), light: [85, 22], gaze: {sx: 40, sy: 33, cx: 50, cy: 50, travel: .9}, eye: "dot"},
-  "shield":            {body: "M50 7C75 7 92 17 92 39C92 63 75 92 50 93C25 92 8 63 8 39C8 17 25 7 50 7Z", light: [84, 21],
-                        gaze: {sx: 38, sy: 36, cx: 50, cy: 45, travel: .85}, eye: "tilt"},
-  "glass-visor":       {body: CIRCLE, light: [81, 19], gaze: {sx: 42, sy: 42, cx: 50, cy: 50, travel: .62}, eye: "visor"},
-  "control-cube":      {body: rounded(8, 8, 84, 84, 24), light: [85, 15], gaze: {sx: 40, sy: 40, cx: 50, cy: 50, travel: .85}, eye: "block"},
-  "low-dome":          {body: box(6, 8, 88, 84, [[44, 52], [44, 52], [18, 16], [18, 16]]), light: [81, 22],
-                        gaze: {sx: 40, sy: 36, cx: 50, cy: 55, travel: .9}, eye: "moon"},
-  "offset-pebble":     {body: pebble([1, .95, 1.03, .97, 1.04, .94, 1.01, 1.03], 44, 42, .35), light: [82, 19],
-                        gaze: {sx: 39, sy: 37, cx: 51, cy: 50, travel: .9}, eye: "bean"},
-  "rim-capsule":       {body: rounded(5, 20, 90, 60, 30), light: [86, 29], gaze: {sx: 42, sy: 26, cx: 50, cy: 50, travel: .85}, eye: "slit"},
-  "wide-eyed":         {body: CIRCLE, light: [81, 19], gaze: {sx: 42, sy: 42, cx: 50, cy: 50, travel: .85}, eye: "round"},
-  "precision-brow":    {body: rounded(10, 6, 80, 88, 28), light: [82, 14], gaze: {sx: 35, sy: 40, cx: 50, cy: 50, travel: .85}, eye: "lid"},
-  "tall-unit":         {body: rounded(17, 4, 66, 92, 33), light: [74, 14], gaze: {sx: 28, sy: 40, cx: 50, cy: 46, travel: .8}, eye: "small"},
-  "soft-asymmetric":   {body: pebble([1.03, .96, 1, 1.05, .95, 1.02, .97, 1], 44, 42, -.2), light: [83, 20],
-                        gaze: {sx: 40, sy: 38, cx: 49, cy: 50, travel: .8}, eye: "single"}
-};
+// The body is a circle of radius 44; the eyes ride a slightly smaller ball inside it.
+const BALL = {sx: 40, sy: 40, cx: 50, cy: 50};
+// The badge sits on the rim at ten o'clock.
+const BADGE = {x: 19, y: 19};
 
 const SHELL = new Map<string, string>(FACE_TINTS.map((t: string[]) => [t[0].toLowerCase(), t[2]]));
 
@@ -114,11 +94,27 @@ function shellOf(tint: string): string {
   return "#" + mix(n >> 16) + mix((n >> 8) & 255) + mix(n & 255);
 }
 
+/** The agent's own bright colour (its shell), for outlines and washes that sit beside a face. */
+export const agentShell = shellOf;
+/** The colour a state shows in: the badge, the lower half of a hero, a card's wash. */
+export const stateColor = (state?: string) => STATES[state || ""] || STATES.idle;
+
 type FaceProps = {
+  /** The agent's eye style (the ids in FACE_SHAPES). */
   shape?: string;
   state?: string;
   tint?: string;
   size?: number | string;
+  /** flat: one of many, in its own colour. hero: the agent in focus. */
+  look?: "flat" | "hero";
+  /** A hero says hello when it appears. Pass false to keep it still. */
+  greet?: boolean;
+  /** "upload": the ball opens into a box with a slot, ready to take a file. */
+  react?: "upload";
+  /** No badge on the shoulder (when something else already sits there, like a count). */
+  bare?: boolean;
+  /** A hero wears the same two pills whoever it is. Pass true to keep the agent's own eyes (the studio preview). */
+  own?: boolean;
   /** Position-only styles placed on the host wrapper. */
   hostStyle?: string | Record<string, string>;
 };
@@ -135,48 +131,178 @@ function hostPositionStyle(style: FaceProps["hostStyle"]) {
   return Object.keys(out).length ? out : undefined;
 }
 
-/** An agent's face: the shell is the agent's own colour, the status light carries its state. */
+// One hello per agent every so often, however many times its hero mounts.
+const greeted = new Map<string, number>();
+const GREET_GAP = 45000;
+
+const SPRING = "cubic-bezier(.3,1.4,.5,1)";
+
+/** An agent: a ball with two eyes. Its state shows in the eyes, the colour and the shoulder badge. */
 export default function AgentFace(props: FaceProps) {
   const size = Number(props.size) || 40;
-  const shape = VARIANTS[props.shape || ""] ? props.shape! : "crown-pebble";
+  const shape = STYLES[props.shape || ""] ? props.shape! : "crown-pebble";
   const state = STATES[props.state ?? ""] ? props.state! : "idle";
   const tint = props.tint || "#191c1f";
-  const v = VARIANTS[shape];
-  const kind = EYES[v.eye];
-  const spec: GazeSpec = {...v.gaze, eyes: pair(kind)};
-  const mask = "ao" + useId().replace(/:/g, "");
+  const hero = props.look === "hero";
+  const style = STYLES[shape];
+  const kind = EYES[MOOD_EYES[state] || (hero && !props.own ? "pill" : style.eye)];
+  const spec: GazeSpec = {...BALL, travel: hero && !props.own ? 1 : style.travel, eyes: pair(kind)};
+  const uid = useId().replace(/:/g, "");
   const ref = useRef<SVGSVGElement>(null);
+  const body = useRef<SVGGElement>(null);
+  const [hello, setHello] = useState(false);
+  const sulk = useRef(0);
+  useEffect(() => () => window.clearTimeout(sulk.current), []);
+  const rest = restOf(state);
 
   // Faces too small to see (the hidden preload in the shell) stay still.
   useEffect(() => {
     if (!ref.current || size < 12) return;
     return trackFace(ref.current, spec, state, size);
-    // spec is derived from shape alone.
+    // spec follows from shape and state alone.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shape, state, size]);
 
-  // Small faces get a relatively bigger light so the state still reads at 20px.
-  const lightR = size < 28 ? 10.5 : 8;
-  const live = state === "working" || state === "thinking";
-  const vars = {"--ao-tint": tint, "--ao-shell": shellOf(tint)} as CSSProperties;
+  // A change of state gives the body one small pop, so the eye catches it.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (size < 20 || calm()) return;
+    body.current?.animate([{transform: "scale(1)"}, {transform: "scale(1.09)"}, {transform: "scale(1)"}], {duration: 380, easing: SPRING});
+  }, [state, size]);
 
+  // The agent in focus says hello: a ring opens, two hands wave, the body hops.
+  useEffect(() => {
+    if (!hero || props.greet === false || size < 40 || calm()) return;
+    const who = tint + "|" + shape;
+    const now = Date.now();
+    if (now - (greeted.get(who) || 0) < GREET_GAP) return;
+    greeted.set(who, now);
+    setHello(true);
+    // The eyes join in a frame later, once the face is being tracked.
+    const eyes = window.setTimeout(() => ref.current && helloFace(ref.current), 30);
+    const t = window.setTimeout(() => setHello(false), HELLO_MS + 60);
+    return () => {
+      window.clearTimeout(eyes);
+      window.clearTimeout(t);
+    };
+  }, [hero, props.greet, tint, shape, size]);
+
+  // A press: it flinches, and a third quick one leaves it dizzy. The click still reaches what is under it.
+  const poke = () => {
+    const el = ref.current;
+    const g = body.current;
+    if (!el || !g || size < 24) return;
+    const how = pokeFace(el);
+    if (how === "flinch") {
+      g.animate(
+        [{transform: "scale(1)"}, {transform: "translateY(3px) scale(1.1,.88)"}, {transform: "translateY(-1px) scale(.96,1.05)"}, {transform: "scale(1)"}],
+        {duration: 420, easing: SPRING},
+      );
+    } else if (how === "dizzy") {
+      g.animate(
+        [{transform: "rotate(0)"}, {transform: "rotate(-9deg)"}, {transform: "rotate(8deg)"}, {transform: "rotate(-6deg)"}, {transform: "rotate(4deg)"}, {transform: "rotate(0)"}],
+        {duration: 1400, easing: "ease-in-out"},
+      );
+      // Once its head clears it is not pleased: lowered lids for a moment, then it lets it go.
+      window.clearTimeout(sulk.current);
+      sulk.current = window.setTimeout(() => {
+        el.dataset.react = "annoyed";
+        sulk.current = window.setTimeout(() => delete el.dataset.react, 2000);
+      }, 1400);
+    }
+  };
+
+  const live = state === "working" || state === "thinking";
+  const marked = state !== "idle" && !props.bare;
+  // A hero at work wears the typing badge; everything else gets a plain dot. Small faces get a
+  // relatively bigger one so the state still reads at 20px.
+  const typing = hero && live && size >= 36;
+  const badgeR = typing ? 14 : size < 28 ? 10.5 : hero ? 9.5 : 8.5;
+  const vars = {"--ao-tint": tint, "--ao-shell": shellOf(tint), "--ao-state": STATES[state]} as CSSProperties;
+  const id = (k: string) => "ao" + k + uid;
+
+  const solid = size >= 22;
   return (
-    <div className="sc-host" data-sc-name="AgentFace" style={hostPositionStyle(props.hostStyle)}>
-      <svg ref={ref} data-agent-orb="" width={size} height={size} viewBox="0 0 100 100" aria-hidden="true"
-        style={{...vars, display: "block", flex: "none", overflow: "visible"}}>
-        <mask id={mask} maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120">
-          <rect x="-10" y="-10" width="120" height="120" fill="#fff" />
-          <circle cx={v.light[0]} cy={v.light[1]} r={lightR + 4} fill="#000" />
-        </mask>
-        <g mask={"url(#" + mask + ")"}>
-          <path className="ao-body" d={v.body} />
-          {spec.eyes.map((e, i) => (
-            <g key={i} data-agent-eye="" transform={eyePose(spec, e, REST.x, REST.y)}>
-              <path className="ao-eye" d={kind.d} />
+    <div className="sc-host" data-sc-name="AgentFace" data-look={hero ? "hero" : "flat"} style={hostPositionStyle(props.hostStyle)}>
+      <svg ref={ref} data-agent-orb="" data-look={hero ? "hero" : "flat"} data-state={state} data-react={props.react} width={size} height={size} viewBox="0 0 100 100"
+        aria-hidden="true" onPointerDown={poke} style={{...vars, display: "block", flex: "none", overflow: "visible"}}>
+        <defs>
+          {hero && (
+            <>
+              <linearGradient id={id("b")} x1="0" y1="0" x2="0" y2="1">
+                <stop className="ao-s0" offset="0" />
+                <stop className="ao-s1" offset=".46" />
+                <stop className="ao-s2" offset="1" />
+              </linearGradient>
+              <radialGradient id={id("h")}>
+                <stop className="ao-h0" offset="0" />
+                <stop className="ao-h1" offset=".5" />
+                <stop className="ao-h2" offset="1" />
+              </radialGradient>
+              <radialGradient id={id("f")}>
+                <stop offset="0" stopColor="#000" stopOpacity=".42" />
+                <stop offset="1" stopColor="#000" stopOpacity="0" />
+              </radialGradient>
+            </>
+          )}
+          {solid && (
+            <>
+              {/* A ball, not a disc: light catches it top-left and it turns away into shade bottom-right. */}
+              <radialGradient id={id("g")} cx=".34" cy=".26" r=".42">
+                <stop offset="0" stopColor="#fff" stopOpacity={hero ? ".95" : ".42"} />
+                <stop offset="1" stopColor="#fff" stopOpacity="0" />
+              </radialGradient>
+              <radialGradient id={id("d")} cx=".4" cy=".34" r=".72">
+                <stop offset=".62" stopColor="#060a14" stopOpacity="0" />
+                <stop offset="1" stopColor="#060a14" stopOpacity={hero ? ".2" : ".26"} />
+              </radialGradient>
+            </>
+          )}
+          <mask id={id("m")} maskUnits="userSpaceOnUse" x="-10" y="-10" width="120" height="120">
+            <rect x="-10" y="-10" width="120" height="120" fill="#fff" />
+            {marked && <circle cx={BADGE.x} cy={BADGE.y} r={badgeR + 3.6} fill="#000" />}
+          </mask>
+        </defs>
+        {hero && <circle className="ao-halo" cx="50" cy="56" r="80" fill={"url(#" + id("h") + ")"} />}
+        {hero && size >= 30 && <ellipse className="ao-floor" cx="50" cy="97" rx="30" ry="5.5" fill={"url(#" + id("f") + ")"} />}
+        {hello && (
+          <g className="ao-hello">
+            <circle className="ao-ring" cx="50" cy="50" r="50" />
+            {/* Two hands come out from behind: one steadies, the other waves from the wrist. */}
+            <g className="ao-arm is-l">
+              <circle cx="4" cy="66" r="7" style={{fill: "url(#" + id("b") + ")"}} />
             </g>
-          ))}
+            <g className="ao-arm is-r">
+              <ellipse cx="101" cy="36" rx="8.6" ry="7" transform="rotate(-28 101 36)" style={{fill: "url(#" + id("b") + ")"}} />
+            </g>
+          </g>
+        )}
+        <g ref={body} className={hello ? "ao-pop is-hello" : "ao-pop"}>
+          <g mask={"url(#" + id("m") + ")"}>
+            {/* Inline style, not the attribute: the stylesheet's flat fill would win over an attribute. */}
+            <rect className="ao-body" x="6" y="6" width="88" height="88" rx="44" style={hero ? {fill: "url(#" + id("b") + ")"} : undefined} />
+            {solid && <rect className="ao-shade" x="6" y="6" width="88" height="88" rx="44" fill={"url(#" + id("d") + ")"} />}
+            {solid && <rect className="ao-gloss" x="6" y="6" width="88" height="88" rx="44" fill={"url(#" + id("g") + ")"} />}
+            {hero && <circle className="ao-rim" cx="50" cy="50" r="43.4" />}
+            {hero && <rect className="ao-slot" x="24" y="16" width="52" height="7.5" rx="3.75" />}
+            {spec.eyes.map((e, i) => (
+              <g key={i} data-agent-eye="" transform={eyePose(spec, e, rest.x, rest.y)}>
+                <path className="ao-eye" d={kind.d} />
+                {size >= 24 && <path className="ao-eye-alt" d={GLARE} />}
+              </g>
+            ))}
+          </g>
+          {marked && (
+            <g className="ao-badge">
+              <circle data-agent-light={live && !typing ? "live" : ""} cx={BADGE.x} cy={BADGE.y} r={badgeR} fill={STATES[state]} />
+              {typing && [-5.6, 0, 5.6].map((dx, i) => <circle key={i} className="ao-dot" cx={BADGE.x + dx} cy={BADGE.y} r="2.3" style={{animationDelay: i * 140 + "ms"}} />)}
+            </g>
+          )}
         </g>
-        <circle data-agent-light={live ? "live" : ""} cx={v.light[0]} cy={v.light[1]} r={lightR} fill={STATES[state]} />
       </svg>
     </div>
   );

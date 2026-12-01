@@ -7,7 +7,8 @@
      {owner}   the owner's first name (the Home greeting name)
    Sources are keys of BRIEF_SOURCES. Every line names one. */
 
-/* Every tool the brief read this morning. `failed` marks a source that did not come through. */
+/* Every tool the brief read this morning and when it last synced. A source may carry `failed`,
+   the reason it did not come through; the demo has none, so the rail reads "Every tool came through". */
 export const BRIEF_SOURCES = {
   gmail:    {name:"Gmail", abbr:"GM", tint:"#f07a9d", synced:"06:59"},
   whatsapp: {name:"WhatsApp", abbr:"WA", tint:"#5fe0a8", synced:"06:52"},
@@ -17,7 +18,7 @@ export const BRIEF_SOURCES = {
   google:   {name:"Google reviews", abbr:"GO", tint:"#9fb4ff", synced:"06:40"},
   calendar: {name:"Calendar", abbr:"CA", tint:"#c8b4f0", synced:"07:00"},
   pulse:    {name:"Pulse", abbr:"PL", tint:"var(--accent)", synced:"07:00"},
-  xero:     {name:"Xero", abbr:"XR", tint:"#8fa6ff", synced:"02:14", failed:"Token expired. 148 invoices queued, nothing lost."}
+  xero:     {name:"Xero", abbr:"XR", tint:"#8fa6ff", synced:"06:56"}
 };
 
 export const BRIEF = {
@@ -118,7 +119,7 @@ export const BRIEF = {
      ]},
 
     {id:"money", title:"Money", tab:"Money", sources:["sage","xero"],
-     summary:"€7,300 came in overnight from two customers. Debt over 60 days is up, and nearly all of it is Dunne & Sons.",
+     summary:"€7,300 came in overnight from two customers and 148 invoices posted to Xero. Debt over 60 days is up, and nearly all of it is Dunne & Sons.",
      numbers:[
        {label:"Cash collected", value:"€368k", delta:"+4%", tone:"up", note:"on a normal month", source:"sage",
         spark:[.5,.56,.5,.62,.58,.68,.66,.74,.8]},
@@ -136,11 +137,11 @@ export const BRIEF = {
         title:"€3,560 is now 61 days old",
         text:"Credit Control sent the second reminder yesterday. They accepted a new quote last night, so a friendly call should do it.",
         action:{label:"Who owes us", ask:"Who owes us money?"}, source:"sage"},
-       {id:"m-xero", who:"Xero", at:"02:14", tag:["Broken","bad"],
-        title:"Sync failed: token expired",
-        text:"148 invoices are queued and post the moment it is reconnected. Nothing is lost, but it is the third time this year.",
-        note:"Moving the connection to the service account stops it happening again.",
-        action:{label:"Reconnect", done:"Reconnected"}, sync:{inbox:"sync"}, source:"xero"}
+       {id:"m-xero", who:"Xero", at:"02:14", tag:["Posted","ok"],
+        title:"148 invoices posted overnight",
+        text:"Every invoice raised yesterday is in Xero, and the ledger matches Pulse line for line.",
+        note:"Ops Watchdog renewed the connection at 02:14, before its token lapsed. Nothing queued.",
+        source:"xero"}
      ]},
 
     {id:"customers", title:"Customers and sales", tab:"Customers", sources:["hubspot","google","pulse"],
@@ -195,10 +196,10 @@ export const BRIEF = {
         text:"22mm copper tube and compression elbows run short before {in:2}'s jobs.",
         note:"PO-4471 covers both the moment you approve it.",
         action:{label:"View order", open:"a1"}, source:"pulse"},
-       {id:"o-cert", who:"Certificates", at:"14:20", tag:["Fix","bad"],
-        title:"Gas Safe reminder failed twice",
-        text:"The renewal routine can't find a contact for Mallow yard, so the reminder never went out. Séamus's renewal is in the diary this week.",
-        action:{label:"Add contact", done:"Contact added"}, source:"pulse"}
+       {id:"o-cert", who:"Certificates", at:"Yesterday", tag:["Booked","ok"],
+        title:"Séamus's gas safe renewal is booked",
+        text:"His registration runs to 14 November. The sixty-day reminder went out and the renewal is in the diary this week.",
+        source:"pulse"}
      ]}
   ],
 
@@ -216,12 +217,12 @@ export const BRIEF = {
   /* Agents overnight: id = an agent in AGENT_DEFS (data.js), mins = work it saved */
   agents: [
     {id:"credit", did:"Drafted three chases and sent none. They wait for your yes.", mins:40},
-    {id:"ops", did:"Caught the Xero token at 02:14 and kept 148 invoices queued.", mins:25},
+    {id:"ops", did:"Renewed the Xero connection at 02:14, before its token lapsed. 148 invoices posted.", mins:25},
     {id:"stock", did:"Raised two order lines for {in:2}'s jobs. That is PO-4471.", mins:30},
     {id:"visits", did:"Put Séamus on {in:2}'s depot check.", mins:15}
   ],
 
-  clear: ["backups", "payroll", "VAT", "insurance cover"],
+  clear: ["backups", "payroll", "VAT", "insurance cover", "every connection"],
 
   /* The voice note. Written for the ear: numbers the way people say them.
      target = a needs id, an area id, or headline | coming | agents | clear.
@@ -236,12 +237,12 @@ export const BRIEF = {
       {target:"dunne", text:"Then Dunne and Sons. They owe twenty-eight thousand, seventy-four days late, but they're still ordering every week. Liam rang last night asking to spread it out, so the instalment offer is drafted and waiting on you."},
       {target:"inbox", text:"Your inbox. Sixty-three emails came in overnight, and six are worth your time. Brian Hegarty is offering two more years on the lease at the same rent. Dermot wants {in:2}'s delivery moved by a day, and there's room on Van Two. And a customer in Glanmire says the new boiler is knocking. The rest is filed."},
       {target:"messages", text:"On messages. Liam Dunne left that voicemail. McKenna Transport want thirty-day terms on their quote. And Tom has doubled up the crews while Van Four is off the road."},
-      {target:"money", text:"On money. Seven thousand three hundred came in overnight, most of it from Casey Builders. Cash collected is up four percent on a normal month. Overdue debt is up eight thousand, nearly all Dunne. And Xero needs reconnecting, but nothing's been lost."},
+      {target:"money", text:"On money. Seven thousand three hundred came in overnight, most of it from Casey Builders. Cash collected is up four percent on a normal month. Overdue debt is up eight thousand, nearly all Dunne. And a hundred and forty-eight invoices posted to Xero overnight."},
       {target:"customers", text:"On customers. Enquiries had their best month this year. McKenna Transport came in overnight and scored eighty-two out of a hundred. Riverside accepted the block C quote. And the Kelleher quote in Cobh runs out {in:2} with no reply."},
       {target:"operations", text:"On jobs. Eleven are running late, seven of them at Ballincollig since Van Four went off the road. Séamus has the depot check, and the stock order is ready once you approve Munster."},
       {target:"coming", text:"{coming}"},
-      {target:"agents", text:"While you slept, the agents put in close to two hours of work. Three chases drafted, the Xero invoices kept safe, the stock order raised, and Séamus booked for the depot check."},
-      {target:"clear", text:"Everything else checked out: backups, payroll, VAT and insurance. That's you sorted, {owner}."}
+      {target:"agents", text:"While you slept, the agents put in close to two hours of work. Three chases drafted, the Xero connection renewed before it lapsed, the stock order raised, and Séamus booked for the depot check."},
+      {target:"clear", text:"Everything else checked out: backups, payroll, VAT, insurance and every connection. That's you sorted, {owner}."}
     ]
   }
 };

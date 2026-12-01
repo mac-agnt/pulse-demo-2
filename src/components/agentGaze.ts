@@ -14,18 +14,25 @@ export type GazeSpec = {
   eyes: GazeEye[];
 };
 
-type Mood = { every: [number, number]; back: number; x: number; y: [number, number]; scan?: boolean };
+type Mood = { every: [number, number]; back: number; x: number; y: [number, number]; scan?: boolean; rest?: {x: number; y: number} };
+
+export const REST = {x: 0, y: .06};
+/** How long a hello lasts, eyes and body together. */
+export const HELLO_MS = 2300;
 
 // How each state looks around while nobody is steering it.
+// A finished agent rests looking up and to the right, the way a pleased face tilts.
 const MOODS: Record<string, Mood> = {
   working:   {every: [650, 1500],  back: .12, x: .75, y: [-.12, .1], scan: true},
   thinking:  {every: [1300, 2800], back: .2,  x: .55, y: [.3, .65]},
-  waiting:   {every: [2200, 4200], back: .6,  x: .4,  y: [-.1, .2]},
-  attention: {every: [800, 1800],  back: .5,  x: .5,  y: [-.15, .2]},
+  waiting:   {every: [2200, 4200], back: .7,  x: .35, y: [-.1, .2]},
+  attention: {every: [1400, 3000], back: .7,  x: .3,  y: [-.2, .1], rest: {x: 0, y: -.08}},
+  complete:  {every: [2600, 5200], back: .8,  x: .3,  y: [.2, .5],  rest: {x: .4, y: .44}},
   idle:      {every: [1800, 4200], back: .35, x: .6,  y: [-.4, .3]}
 };
 
-export const REST = {x: 0, y: .06};
+/** Where a state's eyes sit when nothing moves them (the first paint and reduced motion use it). */
+export const restOf = (state: string) => MOODS[state]?.rest || REST;
 const IDLE_MS = 3000;
 const BLINK_SHUT = .1;
 
@@ -44,6 +51,12 @@ type Orb = {
   nextBlink: number;
   blinkAt: number;
   doubleAt: number;
+  /** A press makes it flinch; three quick ones make it dizzy. */
+  pokes: number[];
+  flinchUntil: number;
+  dizzyUntil: number;
+  /** When a hello began: the eyes widen, close for the nod, then follow the waving hand. */
+  helloAt: number;
   last: string[];
 };
 
@@ -85,7 +98,7 @@ function blinkAmount(t: number): number {
 function pickGlance(o: Orb, now: number) {
   const m = o.mood;
   if (Math.random() < m.back) {
-    o.glance = {...REST};
+    o.glance = {...(m.rest || REST)};
   } else {
     const side = m.scan ? (o.glance.x > 0 ? -1 : 1) : (Math.random() < .5 ? -1 : 1);
     o.glance = {x: side * rand(m.x * .45, m.x), y: rand(m.y[0], m.y[1])};
@@ -139,8 +152,15 @@ function tick(now: number) {
     if (!o.visible) continue;
     live = true;
     if (!o.aim && now >= o.nextGlance) pickGlance(o, now);
-    const goal = o.aim || o.glance;
-    const ease = 1 - Math.pow(1 - (o.aim ? .2 : .11), dt / 16.67);
+    const dizzy = now < o.dizzyUntil, flinch = now < o.flinchUntil;
+    const h = now - o.helloAt, hello = h >= 0 && h < HELLO_MS;
+    // Dizzy eyes circle low on the face; a flinch ducks them away from the hand; a hello looks
+    // at you, then up at the hand that waves.
+    const goal = dizzy ? {x: Math.cos(now / 95) * .62, y: -.3 + Math.sin(now / 95) * .34}
+      : flinch ? {x: o.aim ? -o.aim.x * .5 : 0, y: -.42}
+      : hello ? (h < 640 ? {x: 0, y: .1} : h < 1800 ? {x: .46, y: .3} : {x: 0, y: .08})
+      : o.aim || o.glance;
+    const ease = 1 - Math.pow(1 - (dizzy ? .34 : flinch ? .4 : hello ? .24 : o.aim ? .2 : .11), dt / 16.67);
     o.look.x += (goal.x - o.look.x) * ease;
     o.look.y += (goal.y - o.look.y) * ease;
 
@@ -150,7 +170,9 @@ function tick(now: number) {
       o.nextBlink = now + rand(2400, 6200);
     }
     const b = Math.min(blinkAmount(now - o.blinkAt), o.doubleAt > 0 ? blinkAmount(now - o.doubleAt) : 1);
-    paint(o, o.look.x, o.look.y, b);
+    // Hello: eyes wide with recognition, shut for the nod, one happy blink mid-wave.
+    const lids = hello ? (h < 220 ? 1.16 : h < 600 ? .16 : h > 1150 && h < 1290 ? .2 : 1) : b;
+    paint(o, o.look.x, o.look.y, flinch ? Math.min(b, .3) : dizzy ? Math.min(b, .62) : lids);
   }
 
   if (live && !reduced()) raf = requestAnimationFrame(tick);
@@ -170,7 +192,7 @@ function onReduce() {
   if (reduced()) {
     cancelAnimationFrame(raf);
     raf = 0;
-    for (const o of orbs.values()) { o.look = {...REST}; paint(o, REST.x, REST.y, 1); }
+    for (const o of orbs.values()) { o.look = {...(o.mood.rest || REST)}; paint(o, o.look.x, o.look.y, 1); }
   } else {
     wake();
   }
@@ -206,8 +228,9 @@ export function trackFace(el: SVGSVGElement, spec: GazeSpec, state: string, size
   const now = performance.now();
   const o: Orb = {
     el, eyes, spec, size, mood: MOODS[state] || MOODS.idle, visible: false,
-    look: {...REST}, glance: {...REST}, aim: null, seen: -1,
-    nextGlance: 0, nextBlink: 0, blinkAt: -1e9, doubleAt: -1, last: eyes.map(e => e.getAttribute("transform") || "")
+    look: {...restOf(state)}, glance: {...restOf(state)}, aim: null, seen: -1,
+    nextGlance: 0, nextBlink: 0, blinkAt: -1e9, doubleAt: -1, pokes: [], flinchUntil: 0, dizzyUntil: 0, helloAt: -1e9,
+    last: eyes.map(e => e.getAttribute("transform") || "")
   };
   schedule(o, now);
   orbs.set(el, o);
@@ -217,4 +240,33 @@ export function trackFace(el: SVGSVGElement, spec: GazeSpec, state: string, size
     orbs.delete(el);
     if (!orbs.size) teardown();
   };
+}
+
+/** A press on a face. Returns what it did, so the body can move to match; "" when it stays still. */
+export function pokeFace(el: Element): "" | "flinch" | "dizzy" {
+  const o = orbs.get(el);
+  if (!o || reduced()) return "";
+  const now = performance.now();
+  o.pokes = o.pokes.filter(t => now - t < 2000).concat(now);
+  wake();
+  if (o.pokes.length >= 3) {
+    o.pokes = [];
+    o.dizzyUntil = now + 1500;
+    return "dizzy";
+  }
+  o.flinchUntil = now + 480;
+  return "flinch";
+}
+
+/** The eyes' part of a hello. The body and hands move in step (agent-face.css). */
+export function helloFace(el: Element) {
+  const o = orbs.get(el);
+  if (!o || reduced()) return;
+  o.helloAt = performance.now();
+  wake();
+}
+
+/** True while the person has asked for less motion. */
+export function calm(): boolean {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }

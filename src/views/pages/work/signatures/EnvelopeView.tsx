@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState, type CSSProperties } from "react";
+import { Avatar, Btn, Card, Chip, IconBtn, PageHead } from "../../../../components/ui";
 import { usePersist } from "../../../../components/usePersist";
 import { CONTACTS } from "../../../../logic/data";
 import { Ico, type IcoName } from "../Ico";
@@ -82,32 +83,37 @@ export function EnvelopeView({ env, v }: { env: M.Envelope; v: any }) {
 
   return (
     <>
-      <button className="ws-btn ws-btn-ghost ws-btn-sm sg-back" onClick={() => M.openEnv(null)}><Ico d="back" size={14} />Signatures</button>
-      <div className="sg-env-head">
-        <div className="sg-env-title">
-          <div className="ws-eyebrow">{draft ? "Draft envelope" : `Envelope ${env.code}`}</div>
-          {draft ? (
-            <input
-              className="sg-title-input" value={env.title} aria-label="Envelope name"
-              onChange={(e) => M.rename(env.id, e.target.value)}
-              onBlur={(e) => { if (!e.target.value.trim()) M.rename(env.id, "Untitled envelope"); }}
-            />
-          ) : <h1>{env.title}</h1>}
-          <div className="sg-env-meta"><StatusPill env={env} /><span>{docLabel}</span><span>{when}</span></div>
-        </div>
-        <div className="sg-env-actions">
+      <Btn size="sm" variant="ghost" className="sg-back" icon={<Ico d="back" size={14} />} onClick={() => M.openEnv(null)}>Signatures</Btn>
+      <PageHead
+        title={draft ? (
+          <input
+            className="sg-title-input" value={env.title} aria-label="Envelope name"
+            onChange={(e) => M.rename(env.id, e.target.value)}
+            onBlur={(e) => { if (!e.target.value.trim()) M.rename(env.id, "Untitled envelope"); }}
+          />
+        ) : env.title}
+        sub={
+          <span className="sg-env-meta">
+            <StatusPill env={env} />
+            {!draft && <><span>Envelope {env.code}</span><i className="sg-dot" /></>}
+            <span>{docLabel}</span>
+            <i className="sg-dot" />
+            <span>{when}</span>
+          </span>
+        }
+        actions={<>
           {draft && <>
             {reason && <span className="sg-reason" role="status">{reason}</span>}
-            <button className="ws-btn ws-btn-ghost ws-btn-danger" onClick={() => setAsk("discard")}>Discard</button>
-            <button className="ws-btn ws-btn-accent" disabled={!!reason} onClick={() => M.send(env.id)}><Ico d="send" size={14} />Send for signature</button>
+            <Btn variant="ghost" className="sg-quiet-bad" onClick={() => setAsk("discard")}>Discard</Btn>
+            <Btn variant="primary" icon={<Ico d="send" size={14} />} disabled={!!reason} onClick={() => M.send(env.id)}>Send for signature</Btn>
           </>}
           {env.status === "waiting" && <>
-            {firstPending && <button className="ws-btn" onClick={() => M.remind(env.id)}><Ico d="bell" size={14} />Remind</button>}
-            <button className="ws-btn ws-btn-ghost ws-btn-danger" onClick={() => setAsk("void")}>Void</button>
+            <Btn variant="ghost" className="sg-quiet-bad" onClick={() => setAsk("void")}>Void</Btn>
+            {firstPending && <Btn icon={<Ico d="bell" size={14} />} onClick={() => M.remind(env.id)}>Remind</Btn>}
           </>}
-          {env.status === "signed" && <button className="ws-btn ws-btn-accent" onClick={() => M.download(env)}><Ico d="download" size={14} />Download</button>}
-        </div>
-      </div>
+          {env.status === "signed" && <Btn variant="primary" icon={<Ico d="download" size={14} />} onClick={() => M.download(env)}>Download</Btn>}
+        </>}
+      />
 
       {draft && (
         <div className={"sg-banner" + (armed ? " accent" : "")}>
@@ -125,19 +131,20 @@ export function EnvelopeView({ env, v }: { env: M.Envelope; v: any }) {
         <div className="sg-banner accent">
           <Ico d="pen" size={15} />
           <span className="sg-banner-text"><b>Your turn to sign.</b> {required.length} {required.length === 1 ? "field needs" : "fields need"} you.</span>
-          <button className="ws-btn ws-btn-accent ws-btn-sm" onClick={start}>Start signing</button>
+          <Btn size="sm" variant="primary" icon={<Ico d="pen" size={13} />} onClick={start}>Start signing</Btn>
         </div>
       )}
       {myTurn && signing && (
         <div className="sg-banner accent is-sticky">
           <Ico d="pen" size={15} />
           <span className="sg-banner-text">
+            <span className="ui-bar sg-progress" aria-hidden="true"><i><b style={{ width: (required.length ? (done / required.length) * 100 : 0) + "%" }} /></i></span>
             <b>{done} of {required.length}</b> done.
             {mySig && <> <button className="sg-link" onClick={() => setAdopt(true)}>Change signature</button></>}
           </span>
-          <button className="ws-btn ws-btn-sm ws-btn-ghost" onClick={() => { setSigning(false); setHot(null); }}>Stop</button>
-          <button className="ws-btn ws-btn-sm" onClick={() => jump(nextOpen())} disabled={done === required.length}>Next</button>
-          <button className="ws-btn ws-btn-accent ws-btn-sm" onClick={finish} disabled={done < required.length}><Ico d="check" size={13} />Finish</button>
+          <Btn size="sm" variant="ghost" onClick={() => { setSigning(false); setHot(null); }}>Stop</Btn>
+          <Btn size="sm" onClick={() => jump(nextOpen())} disabled={done === required.length}>Next field</Btn>
+          <Btn size="sm" variant="primary" icon={<Ico d="check" size={13} />} onClick={finish} disabled={done < required.length}>Finish</Btn>
         </div>
       )}
       {env.status === "waiting" && !myTurn && (
@@ -176,30 +183,26 @@ export function EnvelopeView({ env, v }: { env: M.Envelope; v: any }) {
         <aside className="sg-panel">
           {draft ? (
             <>
-              <section className="ws-card sg-sec">
-                <div className="sg-sec-title">Signers<span className="ws-count">{env.signers.length}</span></div>
+              <Card title="Signers" actions={<span className="sg-count">{env.signers.length}</span>} className="sg-sec" style={{ ["--i" as string]: 0 } as CSSProperties}>
                 {env.signers.map((s) => (
                   <div
                     key={s.id} role="button" tabIndex={0} style={sc(s.color)}
+                    aria-pressed={s.id === current?.id}
                     className={"sg-signer" + (s.id === current?.id ? " is-active" : "")}
-                    onClick={() => setActive(s.id)} onKeyDown={(e) => { if (e.key === "Enter") setActive(s.id); }}
+                    onClick={() => setActive(s.id)} onKeyDown={(e) => { if (e.target === e.currentTarget && e.key === "Enter") setActive(s.id); }}
                   >
-                    <span className="ws-avatar" style={{ background: s.color }}>{M.initialsOf(s.name)}</span>
+                    <Avatar name={s.name} color={s.color} size={28} />
                     <span className="sg-who"><b>{s.name}{s.me ? " (you)" : ""}</b><span>{s.email}</span></span>
-                    <span className="sg-nfields">{env.fields.filter((f) => f.signer === s.id).length}</span>
-                    <button className="ws-btn ws-btn-ghost ws-icon-btn ws-btn-sm" title={`Remove ${s.name}`} aria-label={`Remove ${s.name}`}
+                    <span className="sg-nfields" title="Fields placed">{env.fields.filter((f) => f.signer === s.id).length}</span>
+                    <IconBtn label={`Remove ${s.name}`} className="sg-ghost"
                       onClick={(e) => { e.stopPropagation(); M.removeSigner(env.id, s.id); }}>
                       <Ico d="x" size={12} />
-                    </button>
+                    </IconBtn>
                   </div>
                 ))}
                 <AddSigner env={env} onAdded={setActive} />
-              </section>
-              <section className="ws-card sg-sec">
-                <div className="sg-sec-title">Fields</div>
-                <div className="sg-hint">
-                  {current ? <>Placing for <b style={{ color: current.color }}>{current.name}</b>. Pick a field, then click the page.</> : "Add a signer first."}
-                </div>
+              </Card>
+              <Card title="Fields" meta={current ? <>Placing for <b style={{ color: current.color }}>{current.name}</b>. Pick a field, then click the page.</> : "Add a signer first."} className="sg-sec" style={{ ["--i" as string]: 1 } as CSSProperties}>
                 <div className="sg-palette" style={sc(current?.color)}>
                   {TOOLS.map(([t, icon]) => (
                     <button key={t} className="sg-tool" aria-pressed={armed === t} disabled={!current} onClick={() => setArmed(armed === t ? null : t)}>
@@ -207,37 +210,41 @@ export function EnvelopeView({ env, v }: { env: M.Envelope; v: any }) {
                     </button>
                   ))}
                 </div>
-              </section>
-              <section className="ws-card sg-sec">
-                <label className="sg-sec-title" htmlFor="sg-msg">Message to signers</label>
-                <textarea id="sg-msg" className="ws-field sg-msg" rows={4} value={env.message} onChange={(e) => M.setMessage(env.id, e.target.value)} />
-              </section>
+              </Card>
+              <Card title={<label htmlFor="sg-msg">Message to signers</label>} className="sg-sec" style={{ ["--i" as string]: 2 } as CSSProperties}>
+                <textarea id="sg-msg" className="sg-input sg-msg" rows={4} value={env.message} onChange={(e) => M.setMessage(env.id, e.target.value)} />
+              </Card>
             </>
           ) : (
             <>
-              <section className="ws-card sg-sec">
-                <div className="sg-sec-title">Signers<span className="ws-count">{env.signers.length - pending.length} of {env.signers.length} signed</span></div>
+              <Card
+                title="Signers"
+                meta={`${env.signers.length - pending.length} of ${env.signers.length} signed`}
+                className="sg-sec"
+                style={{ ["--i" as string]: 0 } as CSSProperties}
+              >
+                <span className="ui-bar sg-progress" aria-hidden="true">
+                  <i><b style={{ width: (env.signers.length ? ((env.signers.length - pending.length) / env.signers.length) * 100 : 0) + "%" }} /></i>
+                </span>
                 {env.signers.map((s) => (
                   <div key={s.id} className="sg-prog">
-                    <span className="ws-avatar" style={{ background: s.color }}>{M.initialsOf(s.name)}</span>
+                    <Avatar name={s.name} color={s.color} size={28} />
                     <span className="sg-who">
                       <b>{s.name}{s.me ? " (you)" : ""}</b>
                       <span>{s.signedAt ? `Signed ${M.fmtDay(s.signedAt)}, ${M.fmtTime(s.signedAt)}` : s.viewedAt ? `Viewed ${M.ago(s.viewedAt)}` : env.status === "voided" ? "Did not sign" : "Not opened yet"}</span>
                     </span>
-                    <span className={"ws-status " + (s.state === "signed" ? "ok" : s.state === "viewed" ? "accent" : "")}>
+                    <Chip tone={s.state === "signed" ? "ok" : s.state === "viewed" ? "info" : "neutral"} dot>
                       {s.state === "signed" ? "Signed" : s.state === "viewed" ? "Viewed" : "Waiting"}
-                    </span>
+                    </Chip>
                   </div>
                 ))}
-              </section>
+              </Card>
               {env.message && (
-                <section className="ws-card sg-sec">
-                  <div className="sg-sec-title">Message</div>
+                <Card title="Message" className="sg-sec" style={{ ["--i" as string]: 1 } as CSSProperties}>
                   <p className="sg-quote">{env.message}</p>
-                </section>
+                </Card>
               )}
-              <section className="ws-card sg-sec">
-                <div className="sg-sec-title">Activity</div>
+              <Card title="Activity" meta={`${env.audit.length} events, newest first`} className="sg-sec" style={{ ["--i" as string]: 2 } as CSSProperties}>
                 <ol className="sg-audit">
                   {[...env.audit].reverse().map((a, i) => (
                     <li key={`${a.at}-${i}`}>
@@ -245,10 +252,13 @@ export function EnvelopeView({ env, v }: { env: M.Envelope; v: any }) {
                     </li>
                   ))}
                 </ol>
-              </section>
+              </Card>
               {env.status === "signed" && (
-                <section className="ws-card sg-sec sg-cert">
-                  <div className="sg-sec-title"><Ico d="shield" size={15} />Certificate of completion</div>
+                <Card
+                  title={<span className="sg-cert-title"><Ico d="shield" size={15} />Certificate of completion</span>}
+                  className="sg-sec sg-cert"
+                  style={{ ["--i" as string]: 3 } as CSSProperties}
+                >
                   <dl>
                     <dt>Envelope</dt><dd>{env.code}</dd>
                     <dt>Completed</dt><dd>{M.fmtStamp(env.doneAt ?? env.editedAt)}</dd>
@@ -260,7 +270,7 @@ export function EnvelopeView({ env, v }: { env: M.Envelope; v: any }) {
                     ))}
                     <dt>SHA-256</dt><dd className="sg-hash">{env.hash}</dd>
                   </dl>
-                </section>
+                </Card>
               )}
               <div className="sg-detail">Envelope {env.code} · {docLabel}</div>
             </>
@@ -275,10 +285,10 @@ export function EnvelopeView({ env, v }: { env: M.Envelope; v: any }) {
           title={ask === "void" ? "Void this envelope?" : "Discard this draft?"}
           sub={ask === "void" ? "Signers can no longer open it, and anything already signed stays on the record. This can't be undone." : "The draft, its signers and fields are removed. This can't be undone."}
           foot={<>
-            <button className="ws-btn" onClick={() => setAsk(null)} autoFocus>Cancel</button>
-            <button className="ws-btn sg-btn-bad" onClick={() => { const which = ask; setAsk(null); if (which === "void") M.voidEnv(env.id); else M.discard(env.id); }}>
+            <Btn onClick={() => setAsk(null)} autoFocus>Cancel</Btn>
+            <Btn variant="danger" onClick={() => { const which = ask; setAsk(null); if (which === "void") M.voidEnv(env.id); else M.discard(env.id); }}>
               {ask === "void" ? "Void envelope" : "Discard draft"}
-            </button>
+            </Btn>
           </>}
         />
       )}
@@ -308,17 +318,17 @@ function AddSigner({ env, onAdded }: { env: M.Envelope; onAdded: (id: string) =>
   return (
     <form className="sg-add" onSubmit={(e) => { e.preventDefault(); add(name.trim(), email.trim()); }}>
       <div>
-        <label className="ws-label" htmlFor="sg-add-name">Name</label>
-        <input id="sg-add-name" className="ws-field" list="sg-people" value={name} onChange={(e) => pickName(e.target.value)} autoComplete="off" />
+        <label className="sg-label" htmlFor="sg-add-name">Name</label>
+        <input id="sg-add-name" className="sg-input" list="sg-people" value={name} onChange={(e) => pickName(e.target.value)} autoComplete="off" />
       </div>
       <div>
-        <label className="ws-label" htmlFor="sg-add-email">Email</label>
-        <input id="sg-add-email" className="ws-field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
+        <label className="sg-label" htmlFor="sg-add-email">Email</label>
+        <input id="sg-add-email" className="sg-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="off" />
       </div>
       {err && <div className="sg-err" role="alert">{err}</div>}
       <div className="sg-add-row">
-        <button type="submit" className="ws-btn ws-btn-sm"><Ico d="plus" size={13} />Add signer</button>
-        {!hasMe && <button type="button" className="ws-btn ws-btn-sm ws-btn-ghost" onClick={() => add(M.ME.name, M.ME.email)}>Add yourself</button>}
+        <Btn type="submit" size="sm" icon={<Ico d="plus" size={13} />}>Add signer</Btn>
+        {!hasMe && <Btn size="sm" variant="ghost" onClick={() => add(M.ME.name, M.ME.email)}>Add yourself</Btn>}
       </div>
       <datalist id="sg-people">{PEOPLE.map((c) => <option key={c[0]} value={c[0]}>{c[3]}</option>)}</datalist>
     </form>

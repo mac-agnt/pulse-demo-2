@@ -71,18 +71,28 @@ import { BRIEF } from "./briefData";
    These two rules hold for every client build, whatever data.js says:
    1. Records always opens on Ontology, and Ontology is always the first tab.
       If a customisation drops or renames it, the stock Ontology tab is put back.
-   2. Agents always sits directly under Home in the side rail.
+   2. The side rail order is fixed: Home, Metrics, Activity, then the
+      Dashboards group (Briefing, Agents, Approvals, Records, Work). Records and
+      Work nest their tabs. Labels and icons come from data.js; a missing item
+      is put back, and any extra client pages join the end of the group.
    Re-theme and re-label freely; don't remove these guards. */
 const ONTOLOGY_SECTION = {id:"ontology", label:"Ontology", blurb:"How every record connects: entities, predicates and the paths between them."};
 const REC_SECTIONS = [REC_SECTIONS_RAW.find(s => s.id === "ontology") || ONTOLOGY_SECTION]
   .concat(REC_SECTIONS_RAW.filter(s => s.id !== "ontology"));
 const NAV = (() => {
-  const items = NAV_RAW.filter(n => n.page !== "Home" && n.page !== "Agents");
-  const home = NAV_RAW.find(n => n.page === "Home") || {label:"Home", icon:"helios", page:"Home"};
-  const agents = NAV_RAW.find(n => n.page === "Agents") || {label:"Agents", icon:"navAgents", page:"Agents"};
-  // Leading dividers would otherwise sit between Agents and the next item.
-  while (items.length && items[0].divider) items.shift();
-  return [home, agents].concat(items);
+  // Home and Briefing on top. Dashboards: Overview, then one row per area (ASPECT_DEFS) and any
+  // added with Add dashboard. Workspace: Agents, Approvals, Records, Work, Activity, then client pages.
+  const TOP = [["Home","Home","helios"], ["Brief","Briefing","brief"]];
+  const BOARD = ["Dashboard","Overview","navDash"];
+  const WORK = [["Agents","Agents","navAgents"], ["Approvals","Approvals","approvals"],
+    ["Records","Records","navRecords"], ["Work","Work","navWork"], ["Activity","Activity","pulseLine"]];
+  const pick = (d) => Object.assign({page:d[0], label:d[1], icon:d[2]}, NAV_RAW.find(n => n.page === d[0]) || {});
+  const locked = TOP.concat([BOARD], WORK).map(d => d[0]);
+  const titles = NAV_RAW.filter(n => n.section).map(n => n.section);
+  const top = TOP.map(pick), board = pick(BOARD);
+  const work = WORK.map(pick).concat(NAV_RAW.filter(n => n.page && locked.indexOf(n.page) < 0));
+  return {top, board, work, section: titles[0] || "Dashboards", workTitle: titles[1] || "Workspace",
+    flat: top.concat([board], work)};
 })();
 
 /* All state and behaviour for Pulse. renderVals() returns the flat object the views render from. */
@@ -100,12 +110,12 @@ export default class PulseLogic extends DCLogic {
             actPaused:false, actHover:null, actKpi:"all", actQuery:"", actOpen:null, actTick:0,
             recSection:"ontology", recAsk:"", treeOpen:true, treeExpanded:{}, treeFile:"fl-1", treeQuery:"",
             ontoNode:"Organisation", ontoHover:null, ontoLayout:"Force",
-            newRecOpen:false, newRecName:"", newRecTemplate:"Field sheet", newRecCat:"All",
+            newRecOpen:false, newRecName:"", newRecTemplate:"Field sheet", newRecCat:"All", addedRecords:[],
             opsFilter:"all", opsOff:{}, opsOpen:null, opsScope:"week", opsDay:26, opsOrder:null, opsDrag:null,
             opsBuilderOpen:false, opsBuilderMode:"workflow", builderText:"", builderGenerated:false,
             railOpen:true, barOpen:true, chatRailPinned:false, widgetEdit:false, widgets:["brief","inbox","work","activity"],
             kpiEdit:false, kpiKeys:["revenue","cash","overdue","margin"],
-            aspect:"sales", filterMenuOpen:false, customFilter:"", extraFilters:[],
+            aspect:"overview", filterMenuOpen:false, customFilter:"", extraFilters:[],
             workWidget:"queue", miniOpen:false, miniThread:[], miniDraft:"", miniTab:"chat", miniTone:"plain", miniWorkOpen:"tasks",
             agents:AGENT_DEFS, agentId:"briefing", groupNames:{}, agentQuery:"", agentDraft:"", agentExtra:{},
             builderOpen:false, builderMode:"new", trained:false, training:false, trainPhase:0,
@@ -434,6 +444,36 @@ export default class PulseLogic extends DCLogic {
     cache[key] = cv;
     return cv;
   }
+  // A bead: a bright core in a soft halo of its colour, cached per colour like the glow above.
+  // On paper the core is the colour itself, a step deeper, with a soft edge.
+  dotSprite(hex, dark){
+    const cache = this._dots || (this._dots = {});
+    const key = hex + (dark === false ? "-l" : "-d");
+    if (cache[key]) return cache[key];
+    const S = 48, cv = document.createElement("canvas");
+    cv.width = S; cv.height = S;
+    const c = cv.getContext("2d");
+    const rgb = hexRGB(hex);
+    const col = (m, a) => "rgba(" + Math.round(rgb[0] * m) + "," + Math.round(rgb[1] * m) + "," + Math.round(rgb[2] * m) + "," + a + ")";
+    const lift = (k, a) => "rgba(" + Math.round(rgb[0] + (255 - rgb[0]) * k) + "," + Math.round(rgb[1] + (255 - rgb[1]) * k) + "," + Math.round(rgb[2] + (255 - rgb[2]) * k) + "," + a + ")";
+    const gr = c.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    if (dark === false){
+      gr.addColorStop(0, col(0.62, 1));
+      gr.addColorStop(0.3, col(0.7, 0.95));
+      gr.addColorStop(0.46, col(0.7, 0.28));
+      gr.addColorStop(1, col(0.7, 0));
+    } else {
+      gr.addColorStop(0, lift(0.9, 1));
+      gr.addColorStop(0.14, lift(0.55, 1));
+      gr.addColorStop(0.3, col(1, 0.95));
+      gr.addColorStop(0.44, col(1, 0.34));
+      gr.addColorStop(0.72, col(1, 0.09));
+      gr.addColorStop(1, col(1, 0));
+    }
+    c.fillStyle = gr; c.fillRect(0, 0, S, S);
+    cache[key] = cv;
+    return cv;
+  }
   // Low-res bloom bed: everything bright is stamped here, then scaled up
   // additively over the scene.
   bloomBuffer(w, h, dark, pageCtx){
@@ -548,23 +588,6 @@ export default class PulseLogic extends DCLogic {
       const depth = FOV * R / (FOV * R + z2);
       return [cx + x1 * scale * depth, cy + y2 * scale * depth, z2];
     };
-    const greatCircle = (tiltX, tiltZ, rad, alphaFront) => {
-      const STEPS = 96;
-      for (let k = 0; k < STEPS; k++){
-        const t0 = (k / STEPS) * 6.2832, t1 = ((k + 1) / STEPS) * 6.2832;
-        const p = (t) => {
-          const x = Math.cos(t) * rad, y = Math.sin(t) * rad * tiltX, z = Math.sin(t) * rad * tiltZ;
-          return project(x, y, z);
-        };
-        const A = p(t0), B = p(t1);
-        const front = ((A[2] + B[2]) / 2 + R) / (2 * R);
-        ctx.strokeStyle = dark
-          ? "rgba(190,232,255," + (alphaFront * (0.12 + front * 0.88)).toFixed(3) + ")"
-          : "rgba(20,22,28," + (alphaFront * (0.12 + front * 0.88)).toFixed(3) + ")";
-        ctx.lineWidth = 0.5 + front * 0.5;
-        ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke();
-      }
-    };
     /* ---- volumetric cluster nebulae: each cluster's hub centroid carries a
        big additive bloom in its own hue, so the cloud reads as lit gas rather
        than flat dots. Depth drives both size and alpha. ---- */
@@ -610,10 +633,6 @@ export default class PulseLogic extends DCLogic {
     }
     ctx.globalCompositeOperation = "source-over";
 
-    greatCircle(0.06, 1, R * 0.40, 0.26);
-    greatCircle(0.9, 0.42, R * 0.40, 0.17);
-    greatCircle(0.06, 1, R * 0.95, 0.10);
-
     /* ---- resting field, drawn back to front in depth bands ----
        This is the most expensive layer (10.7k segments). The camera drifts a
        fraction of a degree per frame, so it renders into its own layer on
@@ -636,14 +655,23 @@ export default class PulseLogic extends DCLogic {
         L.frame = this._frameNo;
       }
     }
-    const BANDS = 7;
-    if (!this._bands){
+    /* Connections take the colour of the cluster they belong to: a link inside a cluster glows
+       in that cluster's hue, a link between clusters is a faint cool thread. On dark they are
+       drawn additively, so where many meet the light adds up instead of turning to grey. */
+    const BANDS = 7, KINDS = CLUSTERS.length + 1;        // the extra kind: between clusters
+    if (!this._bands || this._bands.length !== BANDS * KINDS || this._edgeKind.length !== g.edges.length){
       this._bands = [];
-      for (let b = 0; b < BANDS; b++) this._bands.push(new Int32Array(g.edges.length));
-      this._bandN = new Int32Array(BANDS);
+      for (let b = 0; b < BANDS * KINDS; b++) this._bands.push(new Int32Array(g.edges.length));
+      this._bandN = new Int32Array(BANDS * KINDS);
+      const kind = this._edgeKind = new Int8Array(g.edges.length);
+      for (let e = 0; e < g.edges.length; e++){
+        const A = g.nodes[g.edges[e].a], B = g.nodes[g.edges[e].b];
+        const same = A.kind !== "core" && B.kind !== "core" && A.cluster === B.cluster && A.cluster >= 0 && A.cluster < CLUSTERS.length;
+        kind[e] = same ? A.cluster : CLUSTERS.length;
+      }
     }
-    const bands = this._bands, bandN = this._bandN;
-    for (let b = 0; b < BANDS; b++) bandN[b] = 0;
+    const bands = this._bands, bandN = this._bandN, edgeKind = this._edgeKind;
+    bandN.fill(0);
     const W = box.width, H = box.height, MARGIN = 80;
     for (let e = 0; !blitOnly && e < g.edges.length; e++){
       const ed = g.edges[e];
@@ -652,29 +680,35 @@ export default class PulseLogic extends DCLogic {
       if ((ax < -MARGIN && bx < -MARGIN) || (ax > W + MARGIN && bx > W + MARGIN)
        || (ay < -MARGIN && by < -MARGIN) || (ay > H + MARGIN && by > H + MARGIN)) continue;
       const t = ((pz[ed.a] + pz[ed.b]) / 2 + R) / (2 * R);
-      const bi = Math.max(0, Math.min(BANDS - 1, Math.floor(t * BANDS)));
+      const bi = Math.max(0, Math.min(BANDS - 1, Math.floor(t * BANDS))) * KINDS + edgeKind[e];
       bands[bi][bandN[bi]++] = e;
     }
-    for (let b = 0; b < BANDS; b++){
-      const t = (b + 0.5) / BANDS;
-      const c = CLUSTERS[b % CLUSTERS.length][1];
-      const cc = hexRGB(c);
-      // a faint cluster-hue wash mixed into the resting field, instead of flat grey
-      const mixT = 0.26 + t * 0.16;
-      const rr = Math.round(cc[0] * mixT + (dark ? 150 : 20) * (1 - mixT));
-      const gg = Math.round(cc[1] * mixT + (dark ? 164 : 22) * (1 - mixT));
-      const bb = Math.round(cc[2] * mixT + (dark ? 176 : 28) * (1 - mixT));
-      if (blitOnly) break;
-      edgeCtx.strokeStyle = "rgba(" + rr + "," + gg + "," + bb + "," + (dark ? (0.045 + t * 0.17) : (0.03 + t * 0.14)).toFixed(3) + ")";
-      edgeCtx.lineWidth = 0.3 + t * 0.5;
-      const arr = bands[b], cnt = bandN[b];
-      if (!cnt) continue;
-      edgeCtx.beginPath();
-      for (let k = 0; k < cnt; k++){
-        const ed = g.edges[arr[k]];
-        edgeCtx.moveTo(px[ed.a], py[ed.a]); edgeCtx.lineTo(px[ed.b], py[ed.b]);
+    if (!blitOnly){
+      edgeCtx.globalCompositeOperation = dark ? "lighter" : "source-over";
+      for (let b = 0; b < BANDS; b++){
+        const t = (b + 0.5) / BANDS;
+        for (let k = 0; k < KINDS; k++){
+          const arr = bands[b * KINDS + k], cnt = bandN[b * KINDS + k];
+          if (!cnt) continue;
+          if (k === CLUSTERS.length){
+            edgeCtx.strokeStyle = dark ? "rgba(150,178,210," + (0.016 + t * 0.05).toFixed(3) + ")"
+                                       : "rgba(40,52,74," + (0.02 + t * 0.07).toFixed(3) + ")";
+            edgeCtx.lineWidth = 0.3 + t * 0.3;
+          } else {
+            const cc = hexRGB(CLUSTERS[k][1]), m = dark ? 1 : 0.6;
+            edgeCtx.strokeStyle = "rgba(" + Math.round(cc[0] * m) + "," + Math.round(cc[1] * m) + "," + Math.round(cc[2] * m) + ","
+              + (dark ? (0.03 + t * 0.15) : (0.08 + t * 0.26)).toFixed(3) + ")";
+            edgeCtx.lineWidth = 0.35 + t * 0.55;
+          }
+          edgeCtx.beginPath();
+          for (let q = 0; q < cnt; q++){
+            const ed = g.edges[arr[q]];
+            edgeCtx.moveTo(px[ed.a], py[ed.a]); edgeCtx.lineTo(px[ed.b], py[ed.b]);
+          }
+          edgeCtx.stroke();
+        }
       }
-      edgeCtx.stroke();
+      edgeCtx.globalCompositeOperation = "source-over";
     }
     if (this._edgeLayer){
       ctx.save();
@@ -748,21 +782,33 @@ export default class PulseLogic extends DCLogic {
         let list = batch.get(key);
         if (!list){ list = []; batch.set(key, list); }
         list.push(i);
-        if (fw > 0.92 && nd.r > 3) speculars.push(i);
       }
+      /* A dot far away is a crisp point of its cluster's colour. A dot with any size is a lit
+         bead: a bright core in a soft halo of the same colour (one cached sprite per cluster). */
       batch.forEach((list, key) => {
         const fwQ = ((key % 32) + 32) % 32;
         const cluster = Math.round((key - fwQ) / 32);
+        ctx.globalAlpha = 1;
         ctx.fillStyle = nodeColour(cluster, fwQ);
         ctx.beginPath();
+        let points = false;
         for (let k = 0; k < list.length; k++){
           const i = list[k];
           const r = Math.max(0.3, g.nodes[i].r * 0.56 * Math.pow(pd[i], 1.55) * zoomK);
-          if (r < 1.1) ctx.rect(px[i] - r, py[i] - r, r * 2, r * 2);
-          else { ctx.moveTo(px[i] + r, py[i]); ctx.arc(px[i], py[i], r, 0, 6.2832); }
+          if (r < 1.15){ ctx.rect(px[i] - r, py[i] - r, r * 2, r * 2); points = true; }
         }
-        ctx.fill();
+        if (points) ctx.fill();
+        const bead = this.dotSprite(cluster < 0 ? (dark ? "#c6e9ff" : "#18305a") : CLUSTERS[cluster][1], dark);
+        ctx.globalAlpha = Math.min(1, (dark ? 0.2 : 0.42) + (fwQ / 16) * (dark ? 0.85 : 0.62));
+        for (let k = 0; k < list.length; k++){
+          const i = list[k];
+          const r = Math.max(0.3, g.nodes[i].r * 0.56 * Math.pow(pd[i], 1.55) * zoomK);
+          if (r < 1.15) continue;
+          const d = r * 4.2;
+          ctx.drawImage(bead, px[i] - d / 2, py[i] - d / 2, d, d);
+        }
       });
+      ctx.globalAlpha = 1;
     }
     // the nearest nodes catch a specular cap, drawn once as a group
     if (speculars.length){
@@ -859,6 +905,8 @@ export default class PulseLogic extends DCLogic {
         if (fw > 0.82) this.stamp(bloom, this.glowSprite(col, dark), px[i], py[i], r * 2.4, (fw - 0.82) * 0.28);
         const flash = Math.max(0, 1 - Math.abs(pz[i] - scanZ) / (R * 0.08));
         if (flash > 0.02) this.stamp(bloom, this.glowSprite(col, dark), px[i], py[i], r * 3.2, flash * 0.1);
+        ctx.globalAlpha = 0.3 + fw * 0.6;
+        ctx.drawImage(this.dotSprite(col, dark), px[i] - r * 2.7, py[i] - r * 2.7, r * 5.4, r * 5.4);
         ctx.globalAlpha = 0.45 + fw * 0.45;
         ctx.fillStyle = col;
         ctx.beginPath(); ctx.arc(px[i], py[i], r, 0, 6.2832); ctx.fill();
@@ -868,9 +916,9 @@ export default class PulseLogic extends DCLogic {
           ctx.beginPath(); ctx.arc(px[i] - r * 0.26, py[i] - r * 0.28, r * 0.38, 0, 6.2832); ctx.fill();
         }
       } else {
-        ctx.globalAlpha = fw * 0.5;
-        ctx.fillStyle = dark ? "rgba(226,242,255,.36)" : "rgba(20,22,28,.3)";
-        ctx.beginPath(); ctx.arc(px[i], py[i], r, 0, 6.2832); ctx.fill();
+        // A sub-hub is a bead too, a size up from the dots around it.
+        ctx.globalAlpha = 0.25 + fw * 0.7;
+        ctx.drawImage(this.dotSprite(col, dark), px[i] - r * 2.3, py[i] - r * 2.3, r * 4.6, r * 4.6);
       }
       ctx.shadowBlur = 0;
     }
@@ -968,57 +1016,6 @@ export default class PulseLogic extends DCLogic {
     if (now === this._lastStat) return;
     this._lastStat = now;
     try { this.setState({gTick: now}); } catch (e) {}
-  }
-
-  // Split-flap board. Each tile keeps the character it last showed, so a change
-  // (the minute rolling over, or the boot scramble settling) drops the old
-  // character down and swings the new one up. Results are cached per stamp so
-  // repeat renders inside one tick don't cancel a flip mid-air.
-  buildFlipUnits(BODY, INK, LIME){
-    const now = new Date();
-    const DAY = ["SUN","MON","TUE","WED","THU","FRI","SAT"][now.getDay()];
-    const MON = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][now.getMonth()];
-    const target = (DAY + String(now.getDate()).padStart(2,"0") + MON
-      + String(now.getHours()).padStart(2,"0") + String(now.getMinutes()).padStart(2,"0")).split("");
-    if (!this._flapMount) this._flapMount = Date.now();
-    const el = Date.now() - this._flapMount;
-    const settleAt = i => 200 + i * 75 + 200;
-    const scrambling = el < settleAt(target.length - 1);
-    const stamp = scrambling ? "s" + Math.floor(el / 75) : target.join("");
-    if (this._flapStamp === stamp && this._flapCache) return this._flapCache;
-    this._flapStamp = stamp;
-    const NUM = "0123456789", ALPHA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    const prev = this._flapPrev || (this._flapPrev = []);
-    const seq = this._flapSeq || (this._flapSeq = []);
-    const faces = target.map((c, i) => {
-      if (scrambling && el < settleAt(i)) {
-        const pool = /[0-9]/.test(c) ? NUM : ALPHA;
-        return pool[Math.floor(Math.random() * pool.length)];
-      }
-      return c;
-    }).map((v, i) => {
-      const p = prev[i];
-      const changed = p !== undefined && p !== v;
-      if (changed) seq[i] = (seq[i] || 0) + 1;
-      prev[i] = v;
-      const k = (seq[i] || 0) % 2 ? "B" : "A";
-      return {isTile:true, isColon:false, v, prev: changed ? p : v,
-        flapShow: changed ? "block" : "none",
-        topAnim: changed ? "flapDown" + k + " .16s cubic-bezier(.5,.05,.9,.4) both" : "none",
-        botAnim: changed ? "flapUp" + k + " .24s cubic-bezier(.2,.85,.3,1) .16s both" : "none"};
-    });
-    const base = {w:"21px", h:"30px", size:"13px", cornerW:"17px", cornerSize:"11px", color:BODY};
-    const big = {w:"22px", h:"31px", size:"14px", cornerW:"18px", cornerSize:"12px", color:INK};
-    const time = {w:"22px", h:"31px", size:"14px", cornerW:"18px", cornerSize:"12px", color:LIME};
-    const mk = (i, opts) => Object.assign({}, base, faces[i], opts || {});
-    const out = [
-      {tiles:[mk(0), mk(1), mk(2)]},
-      {tiles:[mk(3, big), mk(4, big)]},
-      {tiles:[mk(5), mk(6), mk(7)]},
-      {tiles:[mk(8, time), mk(9, time), {isTile:false, isColon:true}, mk(10, time), mk(11, time)]}
-    ];
-    this._flapCache = out;
-    return out;
   }
 
   /* The brief is a two-question interview: you say the job, it asks what to
@@ -1162,16 +1159,11 @@ export default class PulseLogic extends DCLogic {
   }
 
   componentDidMount(){
-    requestAnimationFrame(() => this.syncRailThumb());
-    setTimeout(() => this.syncRailThumb(), 700);
-    setTimeout(() => { const nav = document.querySelector('nav[data-rail-nav]');
-      if (nav && window.ResizeObserver){ this._railRO = new ResizeObserver(() => this.syncRailThumb()); this._railRO.observe(nav); } }, 50);
     this.seedActivity();
     if (this.state.page === "Dashboard") this.startKpiCount();
     this._actTimer = setInterval(() => { if (this.state.page === "Activity") this.tickActivity(); }, 700);
-    this._clockTimer = setInterval(() => { if (this.state.page === "Home") this.forceUpdate(); }, 1000);
-    this._flapBoot = setInterval(() => this.forceUpdate(), 70);
-    setTimeout(() => clearInterval(this._flapBoot), 1500);
+    // Keeps Home's greeting right as the day moves on.
+    this._clockTimer = setInterval(() => { if (this.state.page === "Home") this.forceUpdate(); }, 60000);
     // One frame driver, fed by rAF where it runs and by a timer where it does not
     // Warm the graph up in idle time: by the time the Ontology tab is opened the
     // nodes, edges and adjacency already exist, so the first frame paints.
@@ -1219,7 +1211,7 @@ export default class PulseLogic extends DCLogic {
     };
     window.addEventListener("paste", this._paste);
   }
-  componentWillUnmount(){ window.removeEventListener("paste", this._paste); window.removeEventListener("resize", this._resize); window.removeEventListener("keydown", this._key); clearInterval(this._t); clearInterval(this._clockTimer); clearInterval(this._flapBoot); cancelAnimationFrame(this._raf); clearInterval(this._fallback); clearInterval(this._actTimer); clearInterval(this._kpiTimer); }
+  componentWillUnmount(){ window.removeEventListener("paste", this._paste); window.removeEventListener("resize", this._resize); window.removeEventListener("keydown", this._key); clearInterval(this._t); clearInterval(this._clockTimer); cancelAnimationFrame(this._raf); clearInterval(this._fallback); clearInterval(this._actTimer); clearInterval(this._kpiTimer); }
 
   ask(q){
     const a = pickAnswer(q);
@@ -1238,25 +1230,20 @@ export default class PulseLogic extends DCLogic {
   }
   unhover(key){ this.setState(prev => (prev.hovered === key ? {hovered:null} : null)); }
 
-  syncRailThumb(){
-    const nav = document.querySelector('nav[data-rail-nav]');
-    const btn = nav && nav.querySelector('[data-rail="active"]');
-    const prev = this.state.railThumb;
-    if (!btn){ if (prev) this.setState({railThumb:null}); return; }
-    const n = nav.getBoundingClientRect(), b = btn.getBoundingClientRect();
-    const next = {t: Math.round(b.top - n.top + nav.scrollTop), l: Math.round(b.left - n.left), w: Math.round(b.width), h: Math.round(b.height)};
-    if (!prev || prev.t !== next.t || prev.l !== next.l || prev.w !== next.w || prev.h !== next.h){
-      this.setState({railThumb: next});
-      if (!this._railLive){ this._railLive = true; setTimeout(() => this.setState({railThumbLive:true}), 60); }
-    }
-  }
-  componentDidUpdate(){ this.syncRailThumb(); }
-
-  go(page){
-    const order = NAV.filter(n => !n.divider).map(n => n.page).concat(["Settings"]);
-    const from = order.indexOf(this.state.page), to = order.indexOf(page);
+  /* Approvals is a rail item of its own but lives on the Agents page, so it
+     routes as Agents with the approvals tab open. extra is merged into the
+     same update (a Records or Work tab, say). */
+  go(page, extra){
+    const st = this.state;
+    const route = (p, tab) => p === "Agents" && tab === "approvals" ? "Approvals" : p;
+    const order = NAV.flat.map(n => n.page).concat(["Settings"]);
+    const from = order.indexOf(route(st.page, st.agentsTab)), to = order.indexOf(page);
     if (from > -1 && to > -1 && from !== to) this.setState(p => ({navDir: to > from ? 1 : -1, navSeq:(p.navSeq || 0) + 1}));
-    this.setState({page, open:null, showNotifs:false, filterMenuOpen:false});
+    const tab = page === "Approvals" ? {agentsTab:"approvals"} : page === "Agents" ? {agentsTab:"agents"} : {};
+    // Home pressed while a chat is open on Home starts a new chat. Coming back from another page keeps the chat.
+    const fresh = page === "Home" && st.page === "Home" && st.thread.length ? {thread:[], typed:0, draft:""} : {};
+    if (fresh.thread) clearInterval(this._t);
+    this.setState(Object.assign({page: page === "Approvals" ? "Agents" : page, open:null, showNotifs:false, filterMenuOpen:false}, tab, fresh, extra || {}));
     if (page === "Dashboard") this.startKpiCount();
   }
   toggleIn(key, value){
@@ -1294,7 +1281,12 @@ export default class PulseLogic extends DCLogic {
     this.setState(prev => {
       const name = prev.customFilter.trim();
       if (!name) return {customFilter:""};
-      if (prev.extraFilters.indexOf(name) > -1) return {customFilter:"", aspect:name, filterMenuOpen:false};
+      // A name that already exists opens that dashboard instead of making a twin.
+      const low = name.toLowerCase();
+      const known = ASPECT_DEFS.find(a => a.id === low || a.label.toLowerCase() === low);
+      if (known || low === "overview") return {customFilter:"", aspect: known ? known.id : "overview", filterMenuOpen:false};
+      const had = prev.extraFilters.find(x => x.toLowerCase() === low);
+      if (had) return {customFilter:"", aspect:had, filterMenuOpen:false};
       return {extraFilters: prev.extraFilters.concat([name]), customFilter:"", aspect:name, filterMenuOpen:false};
     });
   }
@@ -1386,19 +1378,10 @@ export default class PulseLogic extends DCLogic {
       + "transition:background .42s var(--ease),color .35s var(--ease),box-shadow .42s var(--ease),transform .3s cubic-bezier(.16,1.4,.3,1);"
       + (active ? "background:none;color:var(--rail-active-ink,var(--accent))"
                 : "background:none;color:var(--mid)");
-    // Hover: the icon springs up to 1.3× with a small lift and tilt, a soft accent
-    // glow blooms behind it, and an accent stroke re-draws the icon's outline.
+    // Hover: the icon springs up to 1.3× with a small lift.
     const glyphStyle = (active, hovered) => "position:relative;z-index:1;flex:none;overflow:visible;"
       + "transition:transform .6s cubic-bezier(.2,1.6,.35,1),opacity .22s var(--ease);"
       + "transform:" + (hovered && !active ? "scale(1.3)" : active ? "scale(1.08)" : "none");
-    const haloStyle = (active, hovered) => "position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:999px;pointer-events:none;"
-      + "background:radial-gradient(closest-side,var(--accent-soft),transparent);"
-      + "transition:transform .7s cubic-bezier(.2,1.2,.3,1),opacity .45s var(--ease);"
-      + (hovered && !active ? "opacity:1;transform:scale(1)" : "opacity:0;transform:scale(.3)");
-    const drawStyle = (active, hovered) => "stroke-dasharray:1;"
-      + (hovered && !active
-          ? "stroke-dashoffset:0;opacity:1;transition:stroke-dashoffset .75s cubic-bezier(.5,0,.2,1) .05s,opacity .2s"
-          : "stroke-dashoffset:1;opacity:0;transition:stroke-dashoffset 0s .3s,opacity .3s");
     const labelStyle = (shown, top) => "position:fixed;left:46px;top:" + top + "px;z-index:90;display:flex;align-items:center;gap:9px;padding:9px 15px;border-radius:var(--r-sm,10px);"
       + "background:var(--tooltip);border:1px solid var(--border);box-shadow:0 16px 38px rgba(0,0,0,.4);"
       + "font-size:13px;font-weight:500;color:var(--tooltip-ink);white-space:nowrap;pointer-events:none;"
@@ -1407,7 +1390,8 @@ export default class PulseLogic extends DCLogic {
       + (shown ? "visibility:visible" : "visibility:hidden;opacity:0;transform:translate(-12px,-50%) scale(.92)")
 
     // Open rail shows labels inline; collapsed rail shows them as the hover pill — never both.
-    const railOpen = st.railOpen;
+    // Narrow windows (phones, split screens) get the slim rail so pages keep their width.
+    const railOpen = st.railOpen && st.w >= 820;
     // Collapsed: the label leaves the flex row entirely — otherwise its gap decentres the icon.
     const inlineStyle = (hov, act) => railOpen
       ? "flex:1;min-width:0;font-size:13px;text-align:left;white-space:nowrap;overflow:hidden;opacity:1;"
@@ -1415,25 +1399,6 @@ export default class PulseLogic extends DCLogic {
         + "transform:translateX(" + (hov && !act ? "3px" : "0") + ");"
         + "transition:transform .5s cubic-bezier(.22,1.2,.36,1),font-weight .2s var(--ease)"
       : "display:none";
-    // Brief sits in Home's tab group, so Home stays lit in the rail while it is open.
-    const railPage = page === "Brief" ? "Home" : page;
-    const nav = NAV.map((n, idx) => n.divider
-      ? {isDivider:true, isItem:false}
-      : {isItem:true, isDivider:false, label:n.label, hint: railOpen ? (n.hint || "") : "", d:ICONS[n.icon],
-         dot: n.dot === true && openKeys.length > 0,
-         dotStyle: "position:absolute;top:5px;" + (railOpen ? "left:30px" : "right:6px")
-           + ";width:5px;height:5px;border-radius:50%;background:var(--accent)",
-         inlineStyle: inlineStyle(st.railHov === idx, n.page === railPage),
-         hintStyle: "flex:none;font-family:" + MONO + ";font-size:9.5px;color:var(--faint);white-space:nowrap",
-         active: n.page === railPage,
-         railKey: n.page === railPage ? "active" : "idle",
-         glyphStyle: glyphStyle(n.page === railPage, st.hovered === idx || st.railHov === idx),
-         haloStyle: haloStyle(n.page === railPage, st.hovered === idx || st.railHov === idx),
-         drawStyle: drawStyle(n.page === railPage, st.hovered === idx || st.railHov === idx),
-         style: railStyle(n.page === railPage) + ";animation:railIn .42s var(--ease) " + (idx * 45) + "ms both",
-         enter: (e) => { if (!railOpen) this.hover(idx, n.label, n.hint || "", e); else this.setState({railHov:idx}); },
-         leave: () => { if (this.state.railHov === idx) this.setState({railHov:null}); this.unhover(idx); },
-         go: () => this.go(n.page)});
 
     const workSec = WORK_SECTIONS.find(s => s.id === st.workSection) || WORK_SECTIONS[0];
     const workView = st.workViews[workSec.id] || workSec.views[0];
@@ -1594,7 +1559,7 @@ export default class PulseLogic extends DCLogic {
           {label:"Runs this week", value:String(runs), note:"across " + sched.length + " routines"},
           {label:"Busiest day", value:busiest + " Aug", note:DAY_LOAD[busiest] + " scheduled runs"},
           {label:"Needs a person", value:String(OPS_DEFS.filter(w => opsStatusOf(w) === "approval").length), note:"waiting on an approval"},
-          {label:"Failing", value:String(OPS_DEFS.filter(w => opsStatusOf(w) === "failed").length), note:"routines to look at"},
+          {label:"Running clean", value:String(OPS_DEFS.filter(w => opsStatusOf(w) === "healthy").length), note:"routines with nothing to look at"},
           {label:"Time saved", value:hours + "h", note:"per month, all routines"},
           {label:"Median run", value:"31s", note:"across the last 200 runs"}
         ];
@@ -1700,13 +1665,14 @@ export default class PulseLogic extends DCLogic {
         ["ACTION", "Flag each one and write a management summary", "", "var(--border)", "var(--faint)"],
         ["AGENT", "Sales Agent", "It already has the deal context", "var(--border)", "var(--faint)"],
         ["APPROVAL", "None — nothing leaves Pulse", "Add one if you want it emailed out", "var(--warn-soft)", AMBER],
-        ["ON FAILURE", "Retry twice, then tell Operations", "", "var(--border)", "var(--faint)"],
+        ["SAFEGUARD", "Tries again by itself, then tells Operations", "", "var(--border)", "var(--faint)"],
         ["NOTIFY", "Post to Home and the management group", "", "var(--border)", "var(--faint)"]
       ].map(b => ({label:b[0], value:b[1], note:b[2], border:b[3], labelColor:b[4], edit: () => {}}))
     };
 
     /* ---- records: contacts, files, ontology ---- */
-    const recSec = REC_SECTIONS.find(s => s.id === st.recSection) || REC_SECTIONS[0];
+    const recAdded = st.addedRecords.find(r => r.id === st.recSection) || null;
+    const recSec = REC_SECTIONS.find(s => s.id === st.recSection) || recAdded || REC_SECTIONS[0];
     const askQ = st.recAsk.trim().toLowerCase();
     const TAG_TINT = {staff:[LIME,""], customer:[BODY,""], supplier:[BODY,""],
       watch:[AMBER,""], "on stop":[RED,""]};
@@ -1758,16 +1724,20 @@ export default class PulseLogic extends DCLogic {
         suggestions:["credit","expiry","framework","invoice"]},
       ontology:{eyebrow:"ONTOLOGY", title:"Ontology", blurb:recSec.blurb,
         placeholder:"", kind:"", scroll:"", suggestions:[]}
-    }[recSec.id];
+    }[recSec.id] || {eyebrow:"RECORDS", title:recSec.label, blurb:"", placeholder:"", kind:"", scroll:"", suggestions:[]};
 
     const recModel = {
       title: HERO.title, blurb: HERO.blurb,
       eyebrow: HERO.eyebrow, askPlaceholder: HERO.placeholder,
       searchKind: HERO.kind, scrollHint: HERO.scroll,
-      hasHero: page === "Records" && recSec.id !== "ontology",
+      hasHero: page === "Records" && recSec.id !== "ontology" && recSec.id !== "data" && !recAdded,
       isContacts: page === "Records" && recSec.id === "contacts",
       isFiles: page === "Records" && recSec.id === "files",
       isOntology: page === "Records" && recSec.id === "ontology",
+      isData: page === "Records" && recSec.id === "data",
+      isCustom: page === "Records" && !!recAdded,
+      custom: recAdded,
+      removeCustom: () => this.setState(prev => ({recSection:"ontology", addedRecords: prev.addedRecords.filter(r => r.id !== prev.recSection)})),
       openNew: () => this.setState({newRecOpen:true, newRecName:"", newRecTemplate:"Field sheet"}),
       // On Files the hero field IS the in-file search, so there is only ever one
       // search box on the page and it always drives what is shown below.
@@ -2009,7 +1979,6 @@ export default class PulseLogic extends DCLogic {
       company: "Kilbride Group",
       urgent: [
         ["3", "employees awaiting access", AMBER, "var(--warn-soft)", "people"],
-        ["1", "integration disconnected", RED, "var(--bad-soft)", "integrations"],
         ["74", "duplicate records", AMBER, "var(--warn-soft)", "health"],
         ["2", "security recommendations", AMBER, "var(--warn-soft)", "security"]
       ].map(u => ({count:u[0], label:u[1], dot:u[2], border:u[3],
@@ -2212,7 +2181,7 @@ export default class PulseLogic extends DCLogic {
       subhead: agentLens
         ? solo.length + " agents are registered. Every action below went through a tool they were granted, and anything that changes data is still waiting on you."
         : attentionLens
-          ? "Everything that stopped working or is parked waiting on a decision, oldest first. Nothing here has been lost."
+          ? "Everything parked waiting on your decision, oldest first. Nothing moves until you say yes."
           : peopleLens
             ? "42 of 48 staff have used Pulse today. Every edit, approval and decision below is written against the person who made it."
             : "Data arriving, people acting and agents working — then the audit trail underneath.",
@@ -2229,10 +2198,10 @@ export default class PulseLogic extends DCLogic {
       triage: triageGroups,
       triageEmpty: attentionItems.length === 0,
       attentionKpis: [
-        ["Failed", String(attentionItems.filter(e => e.status === "failed").length), "queued, nothing lost", RED],
         ["Awaiting your yes", String(attentionItems.filter(e => e.status === "awaiting").length), "drafted, never sent", AMBER],
         ["Oldest wait", attentionItems.length ? shortAgo(attentionItems[0].at) : "—", "since it was raised", "#6ad0f0"],
-        ["Retried automatically", "12", "cleared without you", LIME]
+        ["Decided today", "27", "approvals and sign-offs", GREEN],
+        ["Handled without you", "212", "closed by agents today", LIME]
       ].map((k, ki) => ({label:k[0], value:k[1], hint:k[2], dot:k[3],
         valueColor: k[3] === RED || k[3] === AMBER ? k[3] : INK,
         style: "padding:15px 17px 17px;border-radius:var(--card-r,18px);text-align:left;background:var(--surface);border:1px solid var(--border);"
@@ -2241,7 +2210,7 @@ export default class PulseLogic extends DCLogic {
         ["Actions today", "318", "through granted tools", LIME],
         ["Working now", String(solo.filter(a => a.state === "working" || a.state === "thinking").length) + " of " + solo.length, "the rest are idle", "#6ad0f0"],
         ["Waiting on your yes", String(solo.filter(a => a.state === "waiting").length), "drafted, never sent", AMBER],
-        ["Needs attention", String(solo.filter(a => a.state === "attention").length), "failed or blocked", RED]
+        ["Up to date", String(solo.filter(a => a.state === "complete" || a.state === "idle").length), "nothing left to do", GREEN]
       ].map((k, ki) => ({label:k[0], value:k[1], hint:k[2], dot:k[3],
         valueColor: k[3] === RED || k[3] === AMBER ? k[3] : INK,
         style: "padding:15px 17px 17px;border-radius:var(--card-r,18px);text-align:left;background:var(--surface);border:1px solid var(--border);"
@@ -2259,12 +2228,12 @@ export default class PulseLogic extends DCLogic {
         ["Events today", "1,284", "all", "across every source", LIME],
         ["Employees active", "42", "people", "of 48 with access", "#f0c04b"],
         ["AI actions", "318", "ai", "by " + solo.length + " installed agents", "#6ad0f0"],
-        ["Need attention", "7", "attention", "failed or awaiting a yes", RED]
+        ["Need your yes", "7", "attention", "drafted and waiting on you", AMBER]
       ].map((k, ki) => {
         const on = st.actKpi === k[2];
         return {label:k[0], value:k[1], hint:k[3], dot:k[4],
           labelColor: on ? "var(--on-accent-2)" : "var(--dim)",
-          valueColor: on ? "var(--on-accent)" : (k[2] === "attention" ? RED : INK),
+          valueColor: on ? "var(--on-accent)" : (k[2] === "attention" ? AMBER : INK),
           hintColor: on ? "var(--on-accent-2)" : "var(--faint)",
           style: "padding:16px 18px 18px;border-radius:var(--card-r,18px);cursor:pointer;text-align:left;"
             + "transition:background .2s var(--ease),border-color .2s var(--ease),transform .18s var(--ease);"
@@ -2439,10 +2408,18 @@ export default class PulseLogic extends DCLogic {
 
     const newRecModel = {
       open: st.newRecOpen, name: st.newRecName,
-      footer: st.newRecName.trim() ? "Saves into " + recSec.label.toLowerCase() : "Every record gets an id, an owner and an audit trail",
+      footer: st.newRecName.trim() ? "Goes under Records in the side rail" : "Name it and it goes under Records in the side rail",
       setName: (e) => this.setState({newRecName:e.target.value}),
       close: () => this.setState({newRecOpen:false}),
-      save: () => this.setState({newRecOpen:false}),
+      // A named record joins Records in the rail and opens; with no name the dialog just closes.
+      save: () => this.setState(prev => {
+        const label = prev.newRecName.trim();
+        if (!label) return {newRecOpen:false};
+        const id = "x-" + label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        return {newRecOpen:false, page:"Records", recSection:id,
+          addedRecords: prev.addedRecords.some(r => r.id === id) ? prev.addedRecords
+            : prev.addedRecords.concat([{id, label, template: prev.newRecTemplate, blurb:""}])};
+      }),
       cats: REC_TEMPLATE_CATS.map(c => {
         const on = (st.newRecCat || "All") === c;
         return {label:c,
@@ -2473,7 +2450,7 @@ export default class PulseLogic extends DCLogic {
     };
 
     const areaDef = ASPECT_DEFS.find(x => x.id === st.aspect);
-    const areaLabel = areaDef ? areaDef.label : st.aspect;
+    const areaLabel = st.aspect === "overview" ? NAV.board.label : areaDef ? areaDef.label : st.aspect;
     const chip = (on) => "height:31px;padding:0 14px;border-radius:var(--r-ctl,9px);cursor:pointer;font-size:12.5px;white-space:nowrap;"
       + "transition:background .2s var(--ease),border-color .2s var(--ease),color .2s var(--ease),transform .18s var(--ease);"
       + (on ? "background:var(--accent-faint);border:1px solid var(--accent-line);color:var(--ink)"
@@ -2807,39 +2784,36 @@ export default class PulseLogic extends DCLogic {
     const runs = (pattern) => pattern.map(p => ({bg:runBar(p), label:p}));
     const automations = [
       {name:"Overdue invoice reminder", state:"live", stateBg:"var(--ok-soft)", stateColor:GREEN,
-       trigger:"schedule · daily 08:00", actions:[{label:"notify.email", border:"var(--bad-soft)", color:AMBER},{label:"tasks.create", border:"var(--track)", color:BODY}],
-       lastRun:"Today 08:00", result:"6 of 10 sent · partial", resultColor:AMBER, hasRuns:true, runSummary:"11 ok · 3 partial",
-       runs:runs(["ok","ok","partial","ok","ok","ok","partial","ok","ok","ok","ok","ok","partial","partial"])},
+       trigger:"schedule · daily 08:00", actions:[{label:"notify.email", border:"var(--track)", color:BODY},{label:"tasks.create", border:"var(--track)", color:BODY}],
+       lastRun:"Today 08:00", result:"ok", resultColor:GREEN, hasRuns:true, runSummary:"14 ok",
+       runs:runs(["ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok"])},
       {name:"Approval routing over €10k", state:"live", stateBg:"var(--ok-soft)", stateColor:GREEN,
        trigger:"event · core.approval.created", actions:[{label:"approvals.route", border:"var(--track)", color:BODY},{label:"notify.inbox", border:"var(--track)", color:BODY}],
        lastRun:"Today 08:54", result:"ok", resultColor:GREEN, hasRuns:true, runSummary:"14 ok",
        runs:runs(["ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok"])},
       {name:"Unassigned visit escalation", state:"live", stateBg:"var(--ok-soft)", stateColor:GREEN,
        trigger:"event · site-visits.visit.created", actions:[{label:"notify.inbox", border:"var(--track)", color:BODY}],
-       lastRun:"Today 07:00", result:"ok", resultColor:GREEN, hasRuns:true, runSummary:"9 ok · 1 failed",
-       runs:runs(["idle","idle","ok","ok","failed","ok","ok","ok","idle","ok","ok","ok","ok","ok"])},
-      {name:"Xero invoice sync", state:"failing", stateBg:"var(--bad-soft)", stateColor:RED,
-       trigger:"schedule · hourly", actions:[{label:"xero.post", border:"var(--bad-soft)", color:RED}],
-       lastRun:"Today 02:14", result:"invalid_grant · dead-lettered", resultColor:RED, hasRuns:true, runSummary:"4 failed",
-       runs:runs(["ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","failed","failed","failed","failed"])}
+       lastRun:"Today 07:00", result:"ok", resultColor:GREEN, hasRuns:true, runSummary:"11 ok",
+       runs:runs(["idle","idle","ok","ok","ok","ok","ok","ok","idle","ok","ok","ok","ok","ok"])},
+      {name:"Xero invoice sync", state:"live", stateBg:"var(--ok-soft)", stateColor:GREEN,
+       trigger:"schedule · hourly", actions:[{label:"xero.post", border:"var(--track)", color:BODY}],
+       lastRun:"Today 06:56", result:"148 posted", resultColor:GREEN, hasRuns:true, runSummary:"14 ok",
+       runs:runs(["ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok","ok"])}
     ];
 
     const health = [
       {label:"Events waiting", value:"12", hint:"oldest 4 minutes ago", color:INK, border:"var(--track)"},
       {label:"Being processed", value:"3", hint:"claimed by a worker", color:INK, border:"var(--track)"},
-      {label:"Dead letters", value:"2", hint:"gave up after retrying", color:RED, border:"var(--bad-soft)"},
-      {label:"Failed deliveries", value:"5", hint:"across 2 subscribers", color:AMBER, border:"var(--warn-soft)"}
+      {label:"Delivered today", value:"1,284", hint:"every event reached its subscriber", color:INK, border:"var(--track)"},
+      {label:"Median delivery", value:"0.4s", hint:"across 2 subscribers", color:INK, border:"var(--track)"}
     ];
-    const failures = [
-      {name:"Xero invoice sync", status:"failed", error:"invalid_grant: refresh token expired", at:"02:14", tagBg:"var(--bad-soft)", tagColor:RED},
-      {name:"Overdue invoice reminder", status:"partial", error:"notify.email: 4 records missing billing_email", at:"08:00", tagBg:"var(--warn-soft)", tagColor:AMBER},
-      {name:"Unassigned visit escalation", status:"failed", error:"notify.inbox: actor has no grant for core:notification:create", at:"Mon", tagBg:"var(--bad-soft)", tagColor:RED}
-    ];
+    /* Runs that did not finish clean. The demo has none: every routine is healthy. */
+    const failures = [];
     const calls = [
-      {tool:"xero.invoices.post", status:"failed", ms:"1,204 ms", at:"02:14", tagBg:"var(--bad-soft)", tagColor:RED},
+      {tool:"xero.invoices.post", status:"ok", ms:"1,204 ms", at:"02:14", tagBg:"var(--ok-soft)", tagColor:GREEN},
       {tool:"whatsapp.messages.send", status:"ok", ms:"412 ms", at:"07:02", tagBg:"var(--ok-soft)", tagColor:GREEN},
       {tool:"resend.email.send", status:"ok", ms:"286 ms", at:"08:00", tagBg:"var(--ok-soft)", tagColor:GREEN},
-      {tool:"resend.email.send", status:"failed", ms:"94 ms", at:"08:00", tagBg:"var(--bad-soft)", tagColor:RED},
+      {tool:"resend.email.send", status:"ok", ms:"94 ms", at:"08:00", tagBg:"var(--ok-soft)", tagColor:GREEN},
       {tool:"anthropic.messages", status:"ok", ms:"2,940 ms", at:"09:11", tagBg:"var(--ok-soft)", tagColor:GREEN}
     ];
 
@@ -2862,14 +2836,6 @@ export default class PulseLogic extends DCLogic {
        contributions:[{n:"6",k:"entities"},{n:"9",k:"helios tools"},{n:"12",k:"events"}]}
     ];
 
-    const notificationFeed = [
-      {dot:LIME, text:"Aoife Nolan assigned you “Approve purchase order PO-4471”", event:"core.approval.created", channel:"Inbox", meta:"18m"},
-      {dot:RED, text:"Xero invoice sync failed — refresh token expired", event:"core.automation.failed", channel:"Inbox · WhatsApp", meta:"6h"},
-      {dot:AMBER, text:"Helios flagged a change in Dunne & Sons payment behaviour", event:"core.notification.created", channel:"Inbox", meta:"2h"},
-      {dot:AMBER, text:"Thursday's depot visit is still unassigned", event:"site-visits.visit.created", channel:"Inbox", meta:"2h"},
-      {dot:NEUTRAL, text:"Séamus Byrne mentioned you on “Reassign Van 04 jobs”", event:"core.comment.created", channel:"Inbox", meta:"Yesterday"},
-      {dot:NEUTRAL, text:"Your daily briefing is ready", event:"core.briefing.sent", channel:"WhatsApp", meta:"07:00"}
-    ];
 
     const FEATURES = [["approvals","Approvals"],["automations","Automations"],["insights","Insights"],["customEntities","Custom entities"],["whatsapp","WhatsApp channel"],["composio","Composio actions"]];
     const features = FEATURES.map(f => {
@@ -3014,7 +2980,7 @@ export default class PulseLogic extends DCLogic {
         {title:"Tools and grants", meta:"What agents may do", icon:ICONS.navAdmin, go: jump("Settings")}
       ],
       Activity: [
-        {title:"Needs attention", meta:"Failures and retries", icon:ICONS.health, go: jump("Activity", {actKpi:"attention"})},
+        {title:"Needs attention", meta:"Decisions waiting on you", icon:ICONS.health, go: jump("Activity", {actKpi:"attention"})},
         {title:"Agent events", meta:"Only what Helios did", icon:ICONS.agents, go: jump("Activity", {actKpi:"ai"})},
         {title:"People events", meta:"Only what the team did", icon:ICONS.people, go: jump("Activity", {actKpi:"people"})},
         {title:"Everything", meta:"Full audit trail", icon:ICONS.navActivity, go: jump("Activity", {actKpi:"all"})}
@@ -3098,15 +3064,78 @@ export default class PulseLogic extends DCLogic {
           : "background:none;border:1px solid var(--border);color:var(--dim)")};
     });
 
+    /* ---- side rail: every page and tab the top bar used to carry ---- */
+    const routeKey = page === "Agents" && st.agentsTab === "approvals" ? "Approvals" : page;
+    const navLabel = (p) => (NAV.flat.find(n => n.page === p) || {label:p}).label;
+    const railItem = (n) => {
+      const kids = n.page === "Records"
+        ? REC_SECTIONS.concat(st.addedRecords).map(s => ({key:"Records:" + s.id, label:s.label, count:"",
+            active: page === "Records" && st.recSection === s.id,
+            go: () => this.go("Records", {recSection:s.id})}))
+        : n.page === "Work"
+          ? WORK_SECTIONS.map(s => ({key:"Work:" + s.id, label:s.label,
+              count: WORK_COUNTS[s.id] ? String(WORK_COUNTS[s.id]) : "",
+              active: page === "Work" && st.workSection === s.id,
+              go: () => this.go("Work", {workSection:s.id, opsOpen:null})}))
+          : n.page === "Agents"
+            ? [{key:"Agents:agents", label:"Team", count:"", active: page === "Agents" && st.agentsTab === "agents",
+                go: () => this.go("Agents")},
+               {key:"Agents:org", label:"Org chart", count:"", active: page === "Agents" && st.agentsTab === "org",
+                go: () => this.go("Agents", {agentsTab:"org"})}]
+            : null;
+      const count = n.page === "Brief" ? (briefOpen ? String(briefOpen) : "")
+        : n.page === "Approvals" ? (WORK_COUNTS.approvals ? String(WORK_COUNTS.approvals) : "") : "";
+      // The Overview row is the Dashboard page on its overview; the other dashboards get their own rows below.
+      const onBoard = n.page !== "Dashboard" || st.aspect === "overview";
+      return {key:n.page, label:n.label, d: ICONS[n.icon] || ICONS.dash, count, live: !!n.live,
+        active: !kids && routeKey === n.page && onBoard, within: !!kids && routeKey === n.page,
+        children: kids,
+        add: n.page === "Records" ? {label:"Add record", go: () => this.setState({newRecOpen:true, newRecName:"", newRecTemplate:"Field sheet"})} : null,
+        go: () => this.go(n.page, n.page === "Dashboard" ? {aspect:"overview"} : undefined)};
+    };
+    // One rail row per dashboard: the registered areas, then any the owner added.
+    const boardItem = (id, label, color) => ({key:"Dashboard:" + id, label, d: ICONS.navDash || ICONS.dash, swatch: color,
+      count:"", live:false, active: page === "Dashboard" && st.aspect === id, within:false, children:null, add:null,
+      go: () => this.go("Dashboard", {aspect:id})});
+    const boards = [railItem(NAV.board)]
+      .concat(ASPECT_DEFS.map(a => boardItem(a.id, a.label, a.color)))
+      .concat(st.extraFilters.map(name => boardItem(name, name, "var(--accent)")));
+    const workItems = NAV.work.map(railItem);
+    const side = {
+      top: NAV.top.map(railItem), section: NAV.section,
+      groups: [
+        {key:"dashboards", title: NAV.section, items: boards,
+          add: {label:"Add dashboard", go: () => this.go("Dashboard", {filterMenuOpen:true})}},
+        {key:"workspace", title: NAV.workTitle, items: workItems, add:null}
+      ],
+      // Every grouped row in rail order; views that look a page up by key read this.
+      dash: boards.concat(workItems),
+      // Changes whenever the highlight must move, so SideNav re-measures.
+      activeKey: routeKey + ":" + (page === "Records" ? st.recSection : page === "Work" ? st.workSection : page === "Agents" ? st.agentsTab : page === "Dashboard" ? st.aspect : ""),
+      hover: (key, label, e) => this.hover(key, label, "", e),
+      leave: (key) => this.unhover(key)
+    };
+    // Pages whose tabs now live in the rail show where you are instead of tabs.
+    const crumbs = page === "Home" ? ["Workspace", navLabel("Home")]
+      : page === "Dashboard" ? [NAV.section, areaLabel]
+      : page === "Brief" ? ["Workspace", navLabel("Brief")]
+      : page === "Agents" ? [NAV.workTitle, navLabel(routeKey)].concat(routeKey === "Agents" ? [st.agentsTab === "org" ? "Org chart" : "Team"] : [])
+      : page === "Records" ? [NAV.workTitle, navLabel("Records"), recSec.label]
+      : page === "Work" ? [NAV.workTitle, navLabel("Work"), workSec.label]
+      : page === "Activity" ? [NAV.workTitle, navLabel("Activity")]
+      : page === "Settings" ? ["Workspace", "Settings"]
+      : null;
+
     const DIRS_ORDER = ["People","Organisations","Teams","Locations","Site visits"];
     const ADMIN_ORDER = ["Automations","System health","Installed modules"];
     let contextNav, contextHint, searchHint;
     if (page === "Settings"){
-      contextNav = ADMIN_GROUPS.map(grp => seg(
+      // "All" keeps one option lit, so the control always reads as a slider.
+      contextNav = [seg("All", !st.adminGroup, () => this.setState({adminGroup:null}), String(ADMIN_CARDS.length))].concat(ADMIN_GROUPS.map(grp => seg(
         grp[0].charAt(0) + grp[0].slice(1).toLowerCase(),
         st.adminGroup === grp[0],
         () => this.setState({adminGroup: st.adminGroup === grp[0] ? null : grp[0]}),
-        String(ADMIN_CARDS.filter(c => c.group === grp[0]).length)));
+        String(ADMIN_CARDS.filter(c => c.group === grp[0]).length))));
       contextHint = "ADMIN · 13 AREAS";
       searchHint = "Search settings";
     } else if (page === "Activity"){
@@ -3115,30 +3144,21 @@ export default class PulseLogic extends DCLogic {
       contextHint = st.actPaused ? "LIVE VIEW PAUSED" : "LIVE · EVENT LOG";
       searchHint = "Search the audit trail";
     } else if (page === "Records"){
-      contextNav = REC_SECTIONS.map(s => seg(s.label, st.recSection === s.id,
-        () => this.setState({recSection:s.id})));
+      contextNav = [];
       contextHint = "RECORDS · " + recSec.label.toUpperCase();
       searchHint = recSec.id === "ontology" ? "Search the ontology" : "Search " + recSec.label.toLowerCase();
     } else if (page === "Work"){
-      contextNav = WORK_SECTIONS.map(s => seg(s.label, st.workSection === s.id,
-        () => this.setState({workSection:s.id, opsOpen:null}), String(WORK_COUNTS[s.id])));
+      contextNav = [];
       contextHint = "WORK · " + workSec.label.toUpperCase();
       searchHint = "Search " + workSec.label.toLowerCase();
     } else if (page === "Home" || page === "Brief" || page === "Dashboard"){
-      contextNav = [
-        seg("Home", page === "Home", () => this.go("Home")),
-        seg("Brief", page === "Brief", () => this.go("Brief"), briefOpen ? String(briefOpen) : ""),
-        seg("Dashboard", page === "Dashboard", () => this.go("Dashboard"))
-      ];
+      contextNav = [];
       contextHint = page === "Home" ? "HELIOS · " + openKeys.length + " WAITING"
         : page === "Brief" ? "BRIEF · COMPILED " + BRIEF.compiledAt : "CRM · " + areaLabel.toUpperCase();
-      searchHint = page === "Dashboard" ? "Search the dashboard" : "Search every record you can see";
+      searchHint = page === "Dashboard" ? "Search metrics" : "Search every record you can see";
     } else if (page === "Agents"){
       const onApprovals = st.agentsTab === "approvals";
-      contextNav = [
-        seg("Agents", !onApprovals, () => this.setState({agentsTab:"agents"})),
-        seg("Approvals", onApprovals, () => this.setState({agentsTab:"approvals"}), String(WORK_COUNTS.approvals || ""))
-      ];
+      contextNav = [];
       contextHint = onApprovals ? "AGENTS · APPROVALS" : "";
       searchHint = onApprovals ? "Search approvals" : "Search agents";
     } else if (page === "Action inbox"){
@@ -3180,11 +3200,9 @@ export default class PulseLogic extends DCLogic {
       searchHint = "Search this page";
     }
 
-    // Below these widths the nav keeps its room and the softer furniture gives way:
-    // the context hint first, then the search label, then the profile text.
-    const roomy = st.w >= 1320, mid = st.w >= 1120;
+    const mid = st.w >= 1120;
     return {
-      nav, contextNav, contextHint, searchHint, queueTasks,
+      side, crumbs, contextNav, contextHint, searchHint, queueTasks,
       isRecords: page === "Records",
       isActivity: page === "Activity",
       act: actModel,
@@ -3215,7 +3233,8 @@ export default class PulseLogic extends DCLogic {
       /* header zones */
       isAgents: page === "Agents",
       agentsApprovals: page === "Agents" && st.agentsTab === "approvals",
-      showPillNav: true,
+      agentsOrg: page === "Agents" && st.agentsTab === "org",
+      showPillNav: contextNav.length > 0,
       goCanvas: () => this.setState({page:"Work", workSection:"canvas"}),
       goSignatures: () => this.setState({page:"Work", workSection:"signatures"}),
       setSignWaiting: (n) => { if (this.state.signWaiting !== n) this.setState({signWaiting:n}); },
@@ -3254,6 +3273,8 @@ export default class PulseLogic extends DCLogic {
 
       /* dashboard */
       isDashboard: page === "Dashboard",
+      metricsAspect: st.aspect,
+      kpiKeys: st.kpiKeys,
       dashTitle: "Kilbride Group · " + areaLabel,
       kpiEdit: st.kpiEdit,
       toggleKpiEdit: () => this.setState(prev => ({kpiEdit: !prev.kpiEdit})),
@@ -3286,12 +3307,15 @@ export default class PulseLogic extends DCLogic {
         return segThumb(ids.length, Math.max(0, ids.indexOf(st.aspect)), "var(--pill-bg)");
       })(),
       // One area at a time: the slider selects, it does not accumulate.
-      aspects: ASPECT_DEFS.map(a => ({
-        label:a.label, color:a.color,
+      aspects: [{id:"overview", label: NAV.board.label, color:"", custom:false,
+        active: st.aspect === "overview", inactive: st.aspect !== "overview",
+        pick: () => { this.setState({aspect:"overview"}); this.startKpiCount(); }}]
+      .concat(ASPECT_DEFS.map(a => ({
+        id:a.id, label:a.label, color:a.color, custom:false,
         active: st.aspect === a.id, inactive: st.aspect !== a.id,
         pick: () => { this.setState({aspect:a.id}); this.startKpiCount(); }
-      })).concat(st.extraFilters.map(name => ({
-        label:name, color:"var(--accent)",
+      }))).concat(st.extraFilters.map(name => ({
+        id:name, label:name, color:"var(--accent)", custom:true,
         active: st.aspect === name, inactive: st.aspect !== name,
         pick: () => { this.setState({aspect:name}); this.startKpiCount(); }
       }))),
@@ -3446,6 +3470,9 @@ export default class PulseLogic extends DCLogic {
       setCustomFilter: (e) => this.setState({customFilter:e.target.value}),
       onCustomFilterKey: (e) => { if (e.key === "Enter") this.addCustom(); },
       addCustomFilter: () => this.addCustom(),
+      addDashboard: (name) => this.setState(prev => ({aspect:name, filterMenuOpen:false, customFilter:"",
+        extraFilters: prev.extraFilters.indexOf(name) > -1 ? prev.extraFilters : prev.extraFilters.concat([name])})),
+      removeDashboard: () => this.setState(prev => ({aspect:"overview", extraFilters: prev.extraFilters.filter(x => x !== prev.aspect)})),
 
       /* work: tasks, approvals, workflows, schedules */
       work: (() => {
@@ -3778,7 +3805,7 @@ export default class PulseLogic extends DCLogic {
           {num:"03", title:"Notifications", icon:"M12 4a5.5 5.5 0 0 0-5.5 5.5v3.2L5 16h14l-1.5-3.3V9.5A5.5 5.5 0 0 0 12 4Z M9.8 19a2.2 2.2 0 0 0 4.4 0",
             statusText:"12 unread", statusColor:"#6ad0f0", open:notifsOpen, toggle:toggle("notifications"),
             isEmpty:false, emptyText:"",
-            rows:[{isCheck:false, title:"Xero token expired — reconnect", hasTag:false},
+            rows:[{isCheck:false, title:"148 invoices posted to Xero overnight", hasTag:false},
               {isCheck:false, title:"Aoife raised a €14,280 approval", hasTag:false},
               {isCheck:false, title:"3 accounts moved off Standard rate", hasTag:false}],
             hasLink:true, linkLabel:"All notifications", linkGo: () => this.setState({showNotifs:true, miniOpen:false}),
@@ -3995,15 +4022,10 @@ export default class PulseLogic extends DCLogic {
            82px clears the header and laps 8px into the band's own padding. */
         ? "position:absolute;left:0;right:0;top:0;height:76px;z-index:3;pointer-events:none;background:var(--accent)"
         : "display:none",
-      headerPillStyle: "display:flex;align-items:center;gap:4px;height:54px;padding:5px;box-sizing:border-box;max-width:100%;min-width:0;overflow:hidden;"
-        + ((contextNav.length <= 6 && (st.w - (st.railOpen ? 252 : 68) - 12) >= 780) ? "" : "width:fit-content;margin:0 auto;")
-        + "background:var(--surface);border:1px solid var(--border);border-radius:999px;"
-        + "backdrop-filter:blur(24px) saturate(1.4);-webkit-backdrop-filter:blur(24px) saturate(1.4);"
-        + "box-shadow:0 1px 0 rgba(255,255,255,.05) inset,0 10px 30px rgba(0,0,0,.28)",
       headerStyle: "flex:none;display:grid;align-items:center;gap:14px;padding:14px 22px 12px;border-bottom:1px solid var(--border);"
         + "grid-template-columns:minmax(0,1fr) " + (mid ? "minmax(150px,340px)" : "44px") + " minmax(0,1fr)",
       barOpen: st.barOpen,
-      railShut: !st.railOpen,
+      railShut: !railOpen,
       kpiBackdrop: this.props.dashboardBackdrop || this.props.kpiBackdrop || "#5f8f63",
       // One colour from App.tsx repaints the Records wash (and the New record
       // dialog). It is blended into the theme's own --bg, so the same colour
@@ -4014,13 +4036,6 @@ export default class PulseLogic extends DCLogic {
         return {"--hero-grad": "linear-gradient(180deg," + m(10) + " 0%," + m(28) + " 20%," + m(55) + " 42%," + m(90) + " 62%," + m(48) + " 83%," + m(12) + " 100%)"};
       })() : undefined,
       kpiBackdropOn: st.theme !== "light" && this.props.kpiBackdropOn !== false,
-      railThumbStyle: "position:absolute;z-index:0;pointer-events:none;border-radius:14px;"
-        + "background:var(--rail-active,var(--accent-faint));box-shadow:var(--rail-active-ring,inset 0 0 0 1px var(--accent-line));"
-        + (st.railThumb
-            ? "left:" + st.railThumb.l + "px;top:0;width:" + st.railThumb.w + "px;height:" + st.railThumb.h + "px;"
-              + "transform:translateY(" + st.railThumb.t + "px);opacity:1;"
-              + (st.railThumbLive ? "transition:transform .55s cubic-bezier(.3,1.25,.4,1),width .3s var(--ease),height .3s var(--ease),left .3s var(--ease),opacity .2s" : "transition:none")
-            : "opacity:0"),
       pageDy: (st.navDir === -1 ? "-22px" : "22px"),
       pageSweepEl: React.createElement("span", {key:"sweep" + (st.navSeq || 0), style:{position:"absolute", left:0, right:0, top:0, height:1, zIndex:6, pointerEvents:"none",
         background:"linear-gradient(90deg,transparent,var(--accent) 40%,var(--accent) 60%,transparent)",
@@ -4049,8 +4064,6 @@ export default class PulseLogic extends DCLogic {
       setArrowB: "position:absolute;left:50%;top:50%;margin:-7.5px 0 0 -7.5px;"
         + "transform:translateX(" + (st.setBtnHover ? "0" : "-22px") + ");opacity:" + (st.setBtnHover ? "1" : "0") + ";"
         + "transition:transform .45s cubic-bezier(.22,.9,.16,1) " + (st.setBtnHover ? ".08s" : "0s") + ",opacity .3s var(--ease) " + (st.setBtnHover ? ".08s" : "0s"),
-      showTeam: (st.w - (st.railOpen ? 252 : 68)) >= 1000 || contextNav.length <= 3,
-      showTheme: (st.w - (st.railOpen ? 252 : 68)) >= 820 || contextNav.length <= 3,
       tabPad: (st.w - (st.railOpen ? 252 : 68)) >= 1100 ? "0 18px" : (st.w - (st.railOpen ? 252 : 68)) >= 1000 ? "0 12px" : "0 10px",
       _tabs: (() => { const tight = (st.w - (st.railOpen ? 252 : 68)) < 1000 && contextNav.length >= 4;
         contextNav.forEach(t => { t.showCount = !!t.count && !tight; }); return 0; })(),
@@ -4061,9 +4074,7 @@ export default class PulseLogic extends DCLogic {
       barLabel: st.barOpen ? "Collapse the bar" : "Expand the bar",
       barChevronStyle: "transition:transform .3s var(--ease);transform:rotate(" + (st.barOpen ? "0deg" : "180deg") + ")",
       toggleBar: () => this.setState(prev => ({barOpen: !prev.barOpen})),
-      showHint: roomy && st.barOpen,
       showSearchText: mid && st.barOpen,
-      showProfileText: roomy,
       // Tabs size to their own labels; NavThumb measures, so equal tracks aren't needed.
       navGroupStyle: "position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:max-content;"
         + "width:max-content;max-width:100%;align-items:center;padding:0;flex:" + (contextNav.length <= 3 ? "none" : "0 1 auto") + ";min-width:0;border-radius:999px;"
@@ -4079,29 +4090,7 @@ export default class PulseLogic extends DCLogic {
         + "transition:transform .46s cubic-bezier(.22,.9,.16,1),width .46s cubic-bezier(.22,.9,.16,1),opacity .2s",
       navThumbKey: contextNav.map(t => (t.active ? "*" : "") + t.label).join("|"),
       searchStyle: "height:38px;justify-self:center;min-width:0;" + (mid ? "width:100%;padding:0 8px 0 15px;" : "width:44px;justify-content:center;padding:0;"),
-      // The bar is one row: the fewer sub-nav segments a page has, the more of the
-      // leftover width the search field takes.
-      searchExpanded: contextNav.length <= 6 && (st.w - (st.railOpen ? 252 : 68) - 12) >= 780,
-      searchBarStyle: (() => {
-        const segs = contextNav.length;
-        // No min-width floor: when the sub-nav pill group is wide, the search
-        // must be free to shrink rather than overflow its centring parent and
-        // slide under the nav.
-        const cap = segs <= 2 ? 520 : segs <= 4 ? 440 : 340;
-        // A real floor so the label always fits — the sub-nav group is now
-        // shrinkable, so this comes out of its slack, not out of an overflow.
-        const collapsed = !(segs <= 6 && (st.w - (st.railOpen ? 252 : 68) - 12) >= 780);
-        if (collapsed) return "flex:none;width:42px;height:42px;display:flex;align-items:center;justify-content:center;padding:0;margin:0 2px;"
-          + "background:var(--track);border:1px solid transparent;border-radius:999px;cursor:pointer;color:var(--body);"
-          + "transition:border-color .2s var(--ease),color .2s var(--ease)";
-        return "flex:1 1 auto;width:100%;min-width:0;max-width:" + cap + "px;height:42px;"
-          + "display:flex;align-items:center;gap:9px;padding:0 6px 0 15px;margin:0 2px;"
-          + "background:var(--track);border:1px solid transparent;border-radius:999px;"
-          + "box-shadow:0 1px 2px rgba(0,0,0,.22) inset;"
-          + "cursor:pointer;color:var(--body);"
-          + "transition:border-color .2s var(--ease),color .2s var(--ease),background .2s var(--ease),max-width .3s var(--ease)";
-      })(),
-      notificationFeed, features, results,
+      features, results,
       inbox: inboxKeys.map(rowFor),
       inboxTop: openKeys.slice(0,3).map(rowFor),
       inboxFilters: ["All","Approvals","Alerts","Work","Automations"].map(f => ({label:f, style:pillStyle(st.inboxFilter === f), pick:() => this.setState({inboxFilter:f, open:null})})),
@@ -4236,7 +4225,6 @@ export default class PulseLogic extends DCLogic {
         return this._greetPick;
       })(),
       greetingName: "Martin",
-      flipUnits: this.buildFlipUnits(BODY, INK, LIME),
       enterSettings: (e) => this.hover("__settings", "Settings", "", e),
       leaveSettings: () => this.unhover("__settings"),
       // Always mounted: the resting state is the visible one, so the reveal is a
@@ -4303,23 +4291,9 @@ export default class PulseLogic extends DCLogic {
         {who:"Aoife Nolan", what:"raised purchase order PO-4471", event:"core.approval.created", when:"18m", dot:LIME},
         {who:"Helios", what:"flagged Dunne & Sons payment behaviour", event:"core.notification.created", when:"2h", dot:AMBER},
         {who:"Tom Walsh", what:"created a depot stock check visit", event:"site-visits.visit.created", when:"Yesterday", dot:NEUTRAL},
-        {who:"Overdue reminder", what:"sent 6 of 10 emails", event:"core.automation.failed", when:"08:00", dot:AMBER},
-        {who:"Dispatcher", what:"dead-lettered 2 Xero deliveries", event:"core.event.dead", when:"02:16", dot:RED}
+        {who:"Overdue reminder", what:"sent 6 reminders", event:"core.automation.completed", when:"08:00", dot:LIME},
+        {who:"Ops Watchdog", what:"renewed the Xero connection", event:"core.integration.renewed", when:"02:14", dot:LIME}
       ],
-      /* Cards, not rows: each one lands on its own spring, newest first, with
-         the status colour carried into a soft glow behind its marker. */
-      notifications: notificationFeed.slice(0,5).map((n, i) => ({
-        dot:n.dot, text:n.text, when:n.meta, event:n.event,
-        cardStyle: "position:relative;flex:none;display:flex;align-items:flex-start;gap:11px;padding:13px 15px;border-radius:var(--r-md,16px);cursor:pointer;"
-          + "background:var(--surface);border:1px solid var(--border);"
-          + "transition:background .2s var(--ease),border-color .2s var(--ease),transform .22s var(--ease);"
-          + "animation:notifCard .62s cubic-bezier(.16,1,.28,1) " + (110 + i * 62) + "ms both",
-        washStyle: "position:absolute;left:0;top:0;bottom:0;width:58%;pointer-events:none;border-radius:var(--r-md,16px) 0 0 16px;"
-          + "background:linear-gradient(90deg," + n.dot + "14, transparent 78%)",
-        dotStyle: "position:relative;width:7px;height:7px;border-radius:50%;flex:none;margin-top:5px;background:" + n.dot
-          + ";box-shadow:0 0 10px " + n.dot + ";animation:notifDot .56s cubic-bezier(.16,1,.3,1) " + (200 + i * 62) + "ms both"
-      })),
-      notifGroups: [["EARLIER TODAY", 0]],
       deployment: [
         {k:"Client", v:"kilbride", font:MONO},
         {k:"App name", v:"Kilbride Group Operations", font:"inherit"},
@@ -4334,7 +4308,6 @@ export default class PulseLogic extends DCLogic {
         {name:"Installer", grants:"core:task:view, core:task:update, site-visits:visit:*", scope:"own", users:"9"},
         {name:"Counter staff", grants:"core:person:view, core:organisation:view", scope:"location", users:"6"}
       ],
-      team: [{i:"AN",bg:"var(--accent)"},{i:"SB",bg:"#9fd6f0"},{i:"TW",bg:"#e6c78a"}],
       paletteOpen: st.paletteOpen, showNotifs: st.showNotifs, query: st.query, draft: st.draft,
       noResults: results.length === 0,
       palScopes, hasQuery: q.length > 0, askPreview: q ? '"' + q + '"' : "",
@@ -4384,6 +4357,23 @@ export default class PulseLogic extends DCLogic {
         ? {theme: p.darkTheme || this.props.theme || "harbour"}
         : {theme: "light", darkTheme: p.theme}),
       toggleNotifs: () => this.setState({showNotifs:!st.showNotifs}),
+      /* The top-bar island acts on the same inbox and approvals as Home, Briefing
+         and Agents › Approvals, so a decision made there shows everywhere. */
+      notify: {
+        resolved: st.resolved, approved: st.approved,
+        resolve: (key, approval) => this.setState(prev => ({
+          resolved: Object.assign({}, prev.resolved, {[key]: true}),
+          approved: approval ? Object.assign({}, prev.approved, {[approval]: true}) : prev.approved
+        })),
+        reopen: (key, approval) => this.setState(prev => {
+          const resolved = Object.assign({}, prev.resolved), approved = Object.assign({}, prev.approved);
+          delete resolved[key];
+          if (approval) delete approved[approval];
+          return {resolved, approved};
+        }),
+        go: (page, extra) => this.go(page, extra),
+        ask: (q) => { this.setState({showNotifs:false}); this.ask(q); }
+      },
       /* Home: the widget rail steps away once a conversation starts, so the
          thread gets the full width — brought back on demand, not automatically. */
       showRail: st.thread.length === 0 || st.chatRailPinned,
@@ -4405,8 +4395,8 @@ export default class PulseLogic extends DCLogic {
       composerPrompts: [
         {label:"Chase the three invoices past 60 days", tag:"CASH", icon:ICONS.insights,
           run: () => this.ask("Chase the three invoices past 60 days")},
-        {label:"Why did the Xero sync fail this morning?", tag:"HEALTH", icon:ICONS.health,
-          run: () => this.ask("Why did the Xero sync fail this morning?")},
+        {label:"What posted to Xero overnight?", tag:"HEALTH", icon:ICONS.health,
+          run: () => this.ask("What posted to Xero overnight?")},
         {label:"Who should cover tomorrow's Ballincollig visit?", tag:"WORK", icon:ICONS.visits,
           run: () => this.ask("Who should cover tomorrow's Ballincollig visit?")}
       ].map((p, i) => Object.assign(p, {

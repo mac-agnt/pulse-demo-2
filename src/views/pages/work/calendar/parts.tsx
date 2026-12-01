@@ -1,3 +1,4 @@
+import { IconBtn } from "../../../../components/ui";
 import { Ico } from "../Ico";
 import * as M from "./model";
 
@@ -17,9 +18,9 @@ export function MiniMonth({
   return (
     <div className="cl-mini">
       <div className="cl-mini-head">
-        <b>{M.MONTH[month.getMonth()]} {month.getFullYear()}</b>
-        <button className="cl-round" onClick={() => onMonth(-1)} aria-label="Previous month"><Ico d="chevronLeft" size={14} sw={2} /></button>
-        <button className="cl-round" onClick={() => onMonth(1)} aria-label="Next month"><Ico d="chevronRight" size={14} sw={2} /></button>
+        <b>{M.MONTH[month.getMonth()]} <span>{month.getFullYear()}</span></b>
+        <IconBtn label="Previous month" className="cl-quiet cl-sm" onClick={() => onMonth(-1)}><Ico d="chevronLeft" size={14} sw={2} /></IconBtn>
+        <IconBtn label="Next month" className="cl-quiet cl-sm" onClick={() => onMonth(1)}><Ico d="chevronRight" size={14} sw={2} /></IconBtn>
       </div>
       <div className="cl-mini-grid">
         {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
@@ -34,6 +35,7 @@ export function MiniMonth({
               data-out={d.getMonth() !== month.getMonth() ? "1" : undefined}
               data-range={d >= from && d <= to ? "1" : undefined}
               data-today={k === t ? "1" : undefined}
+              aria-current={k === t ? "date" : undefined}
               onClick={() => onPick(d)}
               aria-label={M.longDay(d)}
             >
@@ -93,7 +95,7 @@ export function MonthView({
                     onEvent(e, ev.currentTarget.getBoundingClientRect());
                   }}
                 >
-                  <i />
+                  <i className="cl-ev-dot" />
                   <span className="cl-mtime">{M.hm(e.start)}</span>
                   <span className="cl-mtitle">{e.title}</span>
                 </button>

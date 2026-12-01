@@ -1,310 +1,323 @@
-import { Fragment } from "react";
-import { arr, cat, css, txt } from "../../runtime/template";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
+import "../../styles/home.css";
+import { Btn, Card, Check, Chip, IconBtn } from "../../components/ui";
+import { KPI_DEFS } from "../../logic/data";
 import BriefWidget from "./brief/BriefWidget";
+import { Ico } from "./work/Ico";
+import HomeBots from "./HomeBots";
+
+/* Home's right rail: the flip clock, then the widgets the owner chose (Morning brief,
+   Agents, My work, Today's numbers, Site visits, Activity) as cards. Edit adds
+   and removes them; every list and handler comes from v. */
 
 type Props = { v: any };
 
-export default function HomeWidgetRail({ v }: Props) {
+type Task = { id: string; title: string; due: string; late?: boolean; checkOpacity: string; toggle: () => void };
+type MiniKpi = { label: string; value: string; delta: string; deltaColor: string };
+type Visit = { title: string; when: string; dot: string };
+type Event = { who: string; what: string; event: string; when: string; dot: string };
+type KpiDef = { label: string; hint: string };
+
+const cls = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
+const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+/** "4 WIDGETS" reads as "4 widgets". */
+const sentence = (s: unknown) => {
+  const t = String(s ?? "").toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+/** A page the side rail can open, by its rail key ("Dashboard", "Work", "Activity"...). */
+const goTo = (v: any, key: string) => () => {
+  const all: { key: string; go: () => void }[] = [...(v.side?.top || []), ...(v.side?.dash || [])];
+  all.find((x) => x.key === key)?.go();
+};
+const KPIS = KPI_DEFS as unknown as Record<string, KpiDef>;
+const kpiKey = (label: string) => Object.keys(KPIS).find((k) => KPIS[k].label === label) || label;
+
+/* The same seeded drift Metrics draws for its KPI row (mulberry32 over an FNV hash of
+   "spark:" + key), so a number looks the same on Home and on Metrics. */
+function sparkFor(key: string, up: boolean, n = 14) {
+  let h = 2166136261;
+  const seed = "spark:" + key;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  let a = h >>> 0;
+  const r = () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  let v = 50;
+  return Array.from({ length: n }, (_, i) => {
+    v += (up ? 1.6 : -1.4) + (r() - 0.5) * 9;
+    return i === 0 ? 50 : v;
+  });
+}
+
+/** Lets a card or row play its way out before the handler removes it. */
+function useLeave() {
+  const [out, setOut] = useState<Record<string, true>>({});
+  const leave = (key: string, run: () => void) => {
+    if (out[key]) return;
+    setOut((o) => ({ ...o, [key]: true }));
+    window.setTimeout(() => {
+      run();
+      setOut((o) => {
+        const n = { ...o };
+        delete n[key];
+        return n;
+      });
+    }, still() ? 0 : 200);
+  };
+  return [out, leave] as const;
+}
+
+const Arrow = ({ up }: { up: boolean }) => (
+  <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={up ? "M7 17 17 7 M8 7h9v9" : "M7 7l10 10 M17 8v9H8"} />
+  </svg>
+);
+const OPEN = "M7 17 17 7 M8 7h9v9";
+
+/* ── small pieces ──────────────────────────────────────────────────────── */
+
+function Remove({ what, on }: { what: string; on: () => void }) {
   return (
-    <>
-      <aside style={{"position":"relative","zIndex":"1","width":"352px","flex":"none","minHeight":"0","overflowY":"auto","display":"flex","flexDirection":"column","gap":"14px","padding":"2px 0 6px 20px"}}>
-        <div style={{"flex":"0 0 auto","minWidth":"0","overflow":"hidden","display":"flex","flexWrap":"nowrap","alignItems":"center","justifyContent":"space-between","gap":"4px","padding":"2px 0 4px","fontFamily":"var(--mono)"}}>
-          {arr(v.flipUnits).map((u: any, i15: number) => (
-            <Fragment key={i15}>
-              <div style={{"display":"flex","flexWrap":"nowrap","alignItems":"center","gap":"3px"}}>
-                {arr(u?.tiles).map((t: any, i16: number) => (
-                  <Fragment key={i16}>
-                    {t?.isColon && (
-                      <>
-                        <div style={{"display":"flex","flexDirection":"column","gap":"3px","padding":"0 1px"}}>
-                          <span style={{"width":"2.5px","height":"2.5px","borderRadius":"2px","background":"var(--accent)","animation":"tickPulse 1s ease-in-out infinite"}} />
-                          <span style={{"width":"2.5px","height":"2.5px","borderRadius":"2px","background":"var(--accent)","animation":"tickPulse 1s ease-in-out .1s infinite"}} />
-                        </div>
-                      </>
-                    )}
-                    {t?.isTile && (
-                      <>
-                        <span style={css(cat("position:relative;display:flex;align-items:center;justify-content:center;min-width:", t?.w, ";height:", t?.h, ";padding:0 3px;border-radius:var(--r-sm,9px);background:var(--flap);border:1px solid var(--border);box-shadow:0 3px 8px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.13);font-size:", t?.size, ";font-weight:500;letter-spacing:-0.3px;color:", t?.color, ";overflow:hidden;perspective:100px"))}>
-                          <span style={{"position":"absolute","left":"0","right":"0","top":"50%","height":"1px","background":"var(--flap-hinge)","zIndex":"4"}} />
-                          {"\n"}
-                          {txt(t?.v)}
-                          {"\n"}
-                          <span style={css(cat("position:absolute;top:0;left:0;right:0;height:50%;overflow:hidden;background:var(--flap);transform-origin:bottom center;backface-visibility:hidden;z-index:3;display:", t?.flapShow, ";animation:", t?.topAnim))}>
-                            <span style={{"position":"absolute","top":"0","left":"0","right":"0","height":"200%","display":"flex","alignItems":"center","justifyContent":"center"}}>
-                              {txt(t?.prev)}
-                            </span>
-                          </span>
-                          <span style={css(cat("position:absolute;bottom:0;left:0;right:0;height:50%;overflow:hidden;background:var(--flap);transform-origin:top center;backface-visibility:hidden;z-index:3;display:", t?.flapShow, ";animation:", t?.botAnim))}>
-                            <span style={{"position":"absolute","bottom":"0","left":"0","right":"0","height":"200%","display":"flex","alignItems":"center","justifyContent":"center"}}>
-                              {txt(t?.v)}
-                            </span>
-                          </span>
-                        </span>
-                      </>
-                    )}
-                  </Fragment>
-                ))}
-              </div>
-            </Fragment>
-          ))}
+    <IconBtn label={"Remove " + what} className="hm-x" onClick={on}>
+      <Ico d="x" size={12} sw={2.4} />
+    </IconBtn>
+  );
+}
+
+function OpenPage({ what, on }: { what: string; on: () => void }) {
+  return (
+    <IconBtn label={"Open " + what} className="hm-x" onClick={on}>
+      <Ico d={OPEN} size={13} sw={2.1} />
+    </IconBtn>
+  );
+}
+
+/** Catmull-Rom through the points, as cubic curves. */
+function smooth(pts: [number, number][]) {
+  let d = "M" + pts[0][0].toFixed(1) + "," + pts[0][1].toFixed(1);
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i - 1] || pts[i];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[i + 2] || p2;
+    d += " C" + (p1[0] + (p2[0] - p0[0]) / 6).toFixed(1) + "," + (p1[1] + (p2[1] - p0[1]) / 6).toFixed(1);
+    d += " " + (p2[0] - (p3[0] - p1[0]) / 6).toFixed(1) + "," + (p2[1] - (p3[1] - p1[1]) / 6).toFixed(1);
+    d += " " + p2[0].toFixed(1) + "," + p2[1].toFixed(1);
+  }
+  return d;
+}
+
+function Spark({ values, color }: { values: number[]; color: string }) {
+  const id = "hs" + useId().replace(/[^a-zA-Z0-9]/g, "");
+  const w = 56;
+  const h = 20;
+  const lo = Math.min(...values);
+  const hi = Math.max(...values);
+  const pts = values.map((x, i) => [(i * w) / (values.length - 1), 2 + (h - 4) * (1 - (x - lo) / (hi - lo || 1))] as [number, number]);
+  const line = smooth(pts);
+  return (
+    <svg className="hm-spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" style={{ stopColor: color, stopOpacity: 0.26 }} />
+          <stop offset="1" style={{ stopColor: color, stopOpacity: 0 }} />
+        </linearGradient>
+      </defs>
+      <path className="hm-spark-fill" d={line + ` L${w},${h} L0,${h} Z`} fill={`url(#${id})`} />
+      <path className="hm-spark-line" d={line} pathLength={1} fill="none" style={{ stroke: color }} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+/* ── widgets ───────────────────────────────────────────────────────────── */
+
+type W = { v: any; i: number; edit: boolean; leaving: boolean; remove: () => void };
+
+function WorkWidget({ v, i, edit, leaving, remove }: W) {
+  const tasks: Task[] = v.tasks || [];
+  const done = tasks.filter((t) => t.checkOpacity === "1").length;
+  return (
+    <Card
+      className={cls("hm-w", edit && "is-edit", leaving && "is-leaving")}
+      style={{ "--i": i } as CSSProperties}
+      title="My work"
+      meta={v.taskSummary}
+      actions={edit ? <Remove what="My work" on={remove} /> : <OpenPage what="Work" on={goTo(v, "Work")} />}
+    >
+      <div className="hm-prog" role="progressbar" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={tasks.length} aria-valuenow={done}>
+        <i style={{ transform: `scaleX(${tasks.length ? done / tasks.length : 0})` }} />
+      </div>
+      {tasks.map((t) => {
+        const on = t.checkOpacity === "1";
+        return (
+          <div key={t.id} className={cls("hm-task", on && "is-done")} onClick={t.toggle}>
+            <Check checked={on} onChange={() => t.toggle()} label={(on ? "Mark not done: " : "Mark done: ") + t.title} />
+            <span className="hm-task-title" title={t.title}>
+              {t.title}
+            </span>
+            <span className={cls("hm-due", t.late && !on && "is-late")}>{t.due}</span>
+          </div>
+        );
+      })}
+    </Card>
+  );
+}
+
+function KpiWidget({ v, i, edit, leaving, remove }: W) {
+  const kpis: MiniKpi[] = v.miniKpis || [];
+  const open = goTo(v, "Dashboard");
+  return (
+    <Card
+      className={cls("hm-w", edit && "is-edit", leaving && "is-leaving")}
+      style={{ "--i": i } as CSSProperties}
+      title="Today's numbers"
+      meta="Open one to see it in Metrics"
+      actions={edit ? <Remove what="Today's numbers" on={remove} /> : undefined}
+    >
+      <div className="hm-kpis">
+        {kpis.map((k, n) => {
+          const key = kpiKey(k.label);
+          const up = !/^[−-]/.test(k.delta);
+          const good = k.deltaColor === "var(--ok)";
+          return (
+            <button key={k.label} type="button" className="hm-kpi" style={{ "--i": n } as CSSProperties} onClick={open} aria-label={`${k.label} ${k.value}, ${k.delta}. Open in Metrics`}>
+              <span className="hm-kpi-label">{k.label}</span>
+              <span className="hm-kpi-value">{k.value}</span>
+              <span className="hm-kpi-foot">
+                <span className={good ? "hm-delta is-good" : "hm-delta is-bad"}>
+                  <Arrow up={up} />
+                  {k.delta.replace(/^[+−-]/, "")}
+                </span>
+                <Spark values={sparkFor(key, up)} color={good ? "var(--accent)" : "var(--bad)"} />
+              </span>
+              {KPIS[key]?.hint && <span className="hm-kpi-hint">{KPIS[key].hint}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+function VisitsWidget({ v, i, edit, leaving, remove }: W) {
+  const visits: Visit[] = v.visitWidget || [];
+  const flagged = visits.filter((x) => x.dot === "var(--warn)").length;
+  return (
+    <Card
+      className={cls("hm-w", edit && "is-edit", leaving && "is-leaving")}
+      style={{ "--i": i } as CSSProperties}
+      title="Site visits this week"
+      meta={visits.length + " booked" + (flagged ? " · " + flagged + " needs an installer" : "")}
+      actions={edit ? <Remove what="Site visits" on={remove} /> : undefined}
+    >
+      {visits.map((x) => {
+        const [day, ...time] = x.when.split(" ");
+        const [what, ...where] = x.title.split(" · ");
+        return (
+          <div key={x.title} className="hm-visit">
+            <span className="hm-when">
+              <small>{day}</small>
+              <b>{time.join(" ")}</b>
+            </span>
+            <span className="hm-visit-what">
+              <b>{what}</b>
+              {where.length > 0 && <small>{where.join(" · ")}</small>}
+            </span>
+            <i className="hm-visit-dot" style={{ "--c": x.dot } as CSSProperties} aria-label={x.dot === "var(--warn)" ? "Needs an installer" : "Booked"} />
+          </div>
+        );
+      })}
+    </Card>
+  );
+}
+
+function ActivityWidget({ v, i, edit, leaving, remove }: W) {
+  const events: Event[] = v.activity || [];
+  return (
+    <Card
+      className={cls("hm-w", edit && "is-edit", leaving && "is-leaving")}
+      style={{ "--i": i } as CSSProperties}
+      title="Activity"
+      meta="Events across the business"
+      actions={edit ? <Remove what="Activity" on={remove} /> : <OpenPage what="Activity" on={goTo(v, "Activity")} />}
+    >
+      <div>
+        {events.map((a, n) => (
+          <div key={a.event + a.when} className="hm-act" style={{ "--i": n, "--c": a.dot } as CSSProperties}>
+            <i className="hm-act-dot" aria-hidden="true" />
+            <div>
+              <p>
+                <b>{a.who}</b> {a.what}
+              </p>
+              <small>
+                <code>{a.event}</code>
+                <span aria-hidden="true">·</span>
+                <span>{a.when}</span>
+              </small>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+/* ── the rail ──────────────────────────────────────────────────────────── */
+
+export default function HomeWidgetRail({ v }: Props) {
+  const edit = !!v.widgetEdit;
+  const [out, leave] = useLeave();
+  const show = v.show || {};
+  let n = 0;
+  const w = (key: string, remove: () => void) => ({ v, i: n++, edit, leaving: !!out[key], remove: () => leave(key, remove) });
+  const parts: ReactNode[] = [];
+  if (show.brief) {
+    const p = w("brief", v.removeBrief);
+    parts.push(<BriefWidget key="brief" v={v} index={p.i} leaving={p.leaving} onRemove={p.remove} />);
+  }
+  // The inbox slot is the agents widget now: what needs you arrives on the face of the agent that raised it.
+  if (show.inbox) parts.push(<HomeBots key="inbox" {...w("inbox", v.removeInbox)} />);
+  if (show.work) parts.push(<WorkWidget key="work" {...w("work", v.removeWork)} />);
+  if (show.kpi) parts.push(<KpiWidget key="kpi" {...w("kpi", v.removeKpi)} />);
+  if (show.visits) parts.push(<VisitsWidget key="visits" {...w("visits", v.removeVisits)} />);
+  if (show.activity) parts.push(<ActivityWidget key="activity" {...w("activity", v.removeActivity)} />);
+
+  return (
+    <aside className="hm-rail" aria-label="Widgets">
+      <div className="hm-railbar">
+        <span>{sentence(v.widgetHint)}</span>
+        <IconBtn label="Change background" className="hm-x" onClick={v.toggleBgMenu}>
+          <Ico d="image" size={14} sw={1.8} />
+        </IconBtn>
+        <Btn size="sm" variant={edit ? "primary" : "secondary"} aria-pressed={edit} icon={<Ico d={edit ? "check" : "pen"} size={13} sw={edit ? 2.4 : 1.8} />} onClick={v.toggleWidgetEdit}>
+          {v.widgetEditLabel}
+        </Btn>
+      </div>
+      {edit && (
+        <div className="hm-add">
+          <p>Add a widget</p>
+          <div>
+            {(v.widgetChoices || []).map((c: { label: string; add: () => void }) => (
+              <button key={c.label} type="button" className="hm-add-chip" onClick={c.add}>
+                <Ico d="plus" size={12} sw={2.4} />
+                {c.label}
+              </button>
+            ))}
+            {v.noWidgetChoices && <span>Every widget is on the board.</span>}
+          </div>
         </div>
-        <div style={{"display":"flex","alignItems":"center","gap":"8px","padding":"0 4px"}}>
-          <span style={{"flex":"1","fontFamily":"var(--mono)","fontSize":"9.5px","letterSpacing":"0.12em","color":"var(--faint)"}}>
-            {txt(v.widgetHint)}
-          </span>
-          <button className="ixm" onClick={v.toggleBgMenu} title="Change background" style={css(v.bgButtonStyle)}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" style={css(v.bgPlusStyle)}>
-              <path d="M12 5v14 M5 12h14" />
-            </svg>
-          </button>
-          <button onClick={v.toggleWidgetEdit} style={css(cat("height:26px;display:flex;align-items:center;gap:6px;padding:0 11px;background:", v.widgetEditBg, ";border:1px solid ", v.widgetEditBorder, ";border-radius:var(--r-ctl,9px);font-size:11.5px;color:", v.widgetEditColor, ";cursor:pointer;transition:background .2s var(--ease),border-color .2s var(--ease)"))}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 20h4L19 9a2.4 2.4 0 0 0-3.4-3.4L4.6 16.6V20Z" />
-            </svg>
-            {txt(v.widgetEditLabel)}
-          </button>
-        </div>
-        {v.widgetEdit && (
-          <>
-            <div style={{"padding":"14px 16px","background":"var(--surface)","border":"1px dashed var(--border-strong)","borderRadius":"var(--card-r,18px)","animation":"expandIn .28s var(--ease) both"}}>
-              <div style={{"fontSize":"12.5px","color":"var(--dim)"}}>
-                {"Add a widget"}
-              </div>
-              <div style={{"display":"flex","flexWrap":"wrap","gap":"7px","marginTop":"10px"}}>
-                {arr(v.widgetChoices).map((w: any, i17: number) => (
-                  <Fragment key={i17}>
-                    <button className="ixe" onClick={w?.add} style={{"height":"30px","display":"flex","alignItems":"center","gap":"7px","padding":"0 12px","background":"var(--surface-2)","border":"1px solid var(--border)","borderRadius":"var(--r-ctl,9px)","fontSize":"12px","color":"var(--body)","cursor":"pointer","transition":"border-color .2s var(--ease),transform .18s var(--ease)"}}>
-                      <span style={{"color":"var(--accent)"}}>
-                        {"+"}
-                      </span>
-                      {txt(w?.label)}
-                    </button>
-                  </Fragment>
-                ))}
-                {v.noWidgetChoices && (
-                  <>
-                    <span style={{"fontSize":"12px","color":"var(--faint)"}}>
-                      {"Every widget is on the board."}
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          </>
-        )}
-        {v.show?.brief && <BriefWidget v={v} />}
-        {v.show?.inbox && (
-          <>
-            <div style={{"background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)","backdropFilter":"blur(20px) saturate(1.3)","boxShadow":"var(--card-shadow)","transition":"transform .28s var(--ease),border-color .24s var(--ease),box-shadow .28s var(--ease)","padding":"20px 22px 10px"}}>
-              <div style={{"display":"flex","alignItems":"center","gap":"10px"}}>
-                <div style={{"flex":"1","fontSize":"13.5px","fontWeight":"500"}}>
-                  {"Action inbox"}
-                </div>
-                <span style={{"height":"24px","display":"flex","alignItems":"center","padding":"0 10px","background":"var(--surface-2)","border":"1px solid var(--border)","borderRadius":"var(--r-sm,9px)","fontFamily":"var(--mono)","fontSize":"11px","color":"var(--dim)"}}>
-                  {txt(v.inboxCount)}
-                </span>
-                {v.widgetEdit && (
-                  <>
-                    <button className="ixd" onClick={v.removeInbox} title="Remove widget" style={{"width":"24px","height":"24px","flex":"none","border":"1px solid var(--border)","borderRadius":"8px","background":"var(--surface-2)","color":"var(--dim)","cursor":"pointer","display":"flex","alignItems":"center","justifyContent":"center","transition":"color .2s var(--ease),border-color .2s var(--ease)"}}>
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-                        <path d="M6 6l12 12 M18 6 6 18" />
-                      </svg>
-                    </button>
-                  </>
-                )}
-              </div>
-              <div style={{"marginTop":"8px"}}>
-                {arr(v.inboxTop).map((i: any, i18: number) => (
-                  <Fragment key={i18}>
-                    <div onClick={i?.open} style={{"display":"flex","gap":"12px","padding":"12px 0","borderTop":"1px solid var(--border)","cursor":"pointer","transition":"background .2s var(--ease),padding-left .24s var(--ease)"}}>
-                      <span style={css(cat("width:7px;height:7px;border-radius:2px;flex:none;margin-top:5px;background:", i?.dot))} />
-                      <div style={{"flex":"1","minWidth":"0"}}>
-                        <div style={{"fontSize":"13px","lineHeight":"1.4"}}>
-                          {txt(i?.title)}
-                        </div>
-                        <div style={{"fontSize":"11.5px","color":"var(--dim)","marginTop":"3px","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                          {txt(i?.why)}
-                        </div>
-                      </div>
-                      <span style={{"flex":"none","fontFamily":"var(--mono)","fontSize":"10.5px","color":"var(--faint)"}}>
-                        {txt(i?.age)}
-                      </span>
-                    </div>
-                  </Fragment>
-                ))}
-                {v.inboxEmpty && (
-                  <>
-                    <div style={{"padding":"20px 0 24px","borderTop":"1px solid var(--border)","textAlign":"center","fontSize":"12.5px","color":"var(--dim)"}}>
-                      {"Nothing needs you."}
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-          </>
-        )}
-        {v.show?.work && (
-          <>
-            <div style={{"background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)","backdropFilter":"blur(20px) saturate(1.3)","boxShadow":"var(--card-shadow)","transition":"transform .28s var(--ease),border-color .24s var(--ease),box-shadow .28s var(--ease)","padding":"20px 22px 12px"}}>
-              <div style={{"display":"flex","alignItems":"center","gap":"10px"}}>
-                <div style={{"flex":"1","fontSize":"13.5px","fontWeight":"500"}}>
-                  {"My work"}
-                </div>
-                <span style={{"fontFamily":"var(--mono)","fontSize":"10.5px","color":"var(--faint)"}}>
-                  {txt(v.taskSummary)}
-                </span>
-                {v.widgetEdit && (
-                  <>
-                    <button className="ixd" onClick={v.removeWork} title="Remove widget" style={{"width":"24px","height":"24px","flex":"none","border":"1px solid var(--border)","borderRadius":"8px","background":"var(--surface-2)","color":"var(--dim)","cursor":"pointer","display":"flex","alignItems":"center","justifyContent":"center","transition":"color .2s var(--ease),border-color .2s var(--ease)"}}>
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-                        <path d="M6 6l12 12 M18 6 6 18" />
-                      </svg>
-                    </button>
-                  </>
-                )}
-              </div>
-              <div style={{"marginTop":"8px"}}>
-                {arr(v.tasks).map((t: any, i19: number) => (
-                  <Fragment key={i19}>
-                    <div style={{"display":"flex","alignItems":"center","gap":"11px","padding":"10px 0","borderTop":"1px solid var(--border)"}}>
-                      <button onClick={t?.toggle} style={css(cat("width:17px;height:17px;flex:none;border-radius:6px;border:1.5px solid ", t?.ring, ";background:", t?.fill, ";color:var(--on-accent);cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0"))}>
-                        <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" style={css(cat("opacity:", t?.checkOpacity, ";transition:opacity .18s var(--ease)"))}>
-                          <path d="M20 6 9 17l-5-5" />
-                        </svg>
-                      </button>
-                      <span style={css(cat("flex:1;min-width:0;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:", t?.color, ";text-decoration:", t?.strike))}>
-                        {txt(t?.title)}
-                      </span>
-                      <span style={css(cat("font-family:var(--mono);font-size:10.5px;color:", t?.dueColor))}>
-                        {txt(t?.due)}
-                      </span>
-                    </div>
-                  </Fragment>
-                ))}
-              </div>
-            </div>
-          </>
-        )}
-        {v.show?.kpi && (
-          <>
-            <div style={{"background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)","backdropFilter":"blur(20px) saturate(1.3)","boxShadow":"var(--card-shadow)","transition":"transform .28s var(--ease),border-color .24s var(--ease),box-shadow .28s var(--ease)","padding":"20px 22px 22px"}}>
-              <div style={{"display":"flex","alignItems":"center","gap":"10px"}}>
-                <div style={{"flex":"1","fontSize":"13.5px","fontWeight":"500"}}>
-                  {"Today's numbers"}
-                </div>
-                {v.widgetEdit && (
-                  <>
-                    <button className="ixd" onClick={v.removeKpi} title="Remove widget" style={{"width":"24px","height":"24px","flex":"none","border":"1px solid var(--border)","borderRadius":"8px","background":"var(--surface-2)","color":"var(--dim)","cursor":"pointer","display":"flex","alignItems":"center","justifyContent":"center","transition":"color .2s var(--ease),border-color .2s var(--ease)"}}>
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-                        <path d="M6 6l12 12 M18 6 6 18" />
-                      </svg>
-                    </button>
-                  </>
-                )}
-              </div>
-              <div style={{"display":"grid","gridTemplateColumns":"1fr 1fr","gap":"10px","marginTop":"14px"}}>
-                {arr(v.miniKpis).map((k: any, i20: number) => (
-                  <Fragment key={i20}>
-                    <div style={{"padding":"13px 14px","background":"var(--surface-2)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)"}}>
-                      <div style={{"fontSize":"11.5px","color":"var(--dim)"}}>
-                        {txt(k?.label)}
-                      </div>
-                      <div style={{"fontSize":"19px","fontWeight":"500","letterSpacing":"-.6px","marginTop":"6px"}}>
-                        {txt(k?.value)}
-                      </div>
-                      <div style={css(cat("font-size:11px;color:", k?.deltaColor, ";margin-top:4px"))}>
-                        {txt(k?.delta)}
-                      </div>
-                    </div>
-                  </Fragment>
-                ))}
-              </div>
-            </div>
-          </>
-        )}
-        {v.show?.visits && (
-          <>
-            <div style={{"background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)","backdropFilter":"blur(20px) saturate(1.3)","boxShadow":"var(--card-shadow)","transition":"transform .28s var(--ease),border-color .24s var(--ease),box-shadow .28s var(--ease)","padding":"20px 22px 10px"}}>
-              <div style={{"display":"flex","alignItems":"center","gap":"10px"}}>
-                <div style={{"flex":"1","fontSize":"13.5px","fontWeight":"500"}}>
-                  {"Site visits this week"}
-                </div>
-                {v.widgetEdit && (
-                  <>
-                    <button className="ixd" onClick={v.removeVisits} title="Remove widget" style={{"width":"24px","height":"24px","flex":"none","border":"1px solid var(--border)","borderRadius":"8px","background":"var(--surface-2)","color":"var(--dim)","cursor":"pointer","display":"flex","alignItems":"center","justifyContent":"center","transition":"color .2s var(--ease),border-color .2s var(--ease)"}}>
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-                        <path d="M6 6l12 12 M18 6 6 18" />
-                      </svg>
-                    </button>
-                  </>
-                )}
-              </div>
-              <div style={{"marginTop":"6px"}}>
-                {arr(v.visitWidget).map((v: any, i21: number) => (
-                  <Fragment key={i21}>
-                    <div style={{"display":"flex","alignItems":"center","gap":"11px","padding":"11px 0","borderTop":"1px solid var(--border)"}}>
-                      <span style={css(cat("width:7px;height:7px;border-radius:2px;flex:none;background:", v?.dot))} />
-                      <span style={{"flex":"1","minWidth":"0","fontSize":"12.5px","overflow":"hidden","textOverflow":"ellipsis","whiteSpace":"nowrap"}}>
-                        {txt(v?.title)}
-                      </span>
-                      <span style={{"fontFamily":"var(--mono)","fontSize":"10.5px","color":"var(--faint)"}}>
-                        {txt(v?.when)}
-                      </span>
-                    </div>
-                  </Fragment>
-                ))}
-              </div>
-            </div>
-          </>
-        )}
-        {v.show?.activity && (
-          <>
-            <div style={{"background":"var(--surface-strong)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)","backdropFilter":"blur(20px) saturate(1.3)","boxShadow":"var(--card-shadow)","transition":"transform .28s var(--ease),border-color .24s var(--ease),box-shadow .28s var(--ease)","padding":"20px 22px 10px"}}>
-              <div style={{"display":"flex","alignItems":"center","gap":"9px"}}>
-                <div style={{"flex":"1","fontSize":"13.5px","fontWeight":"500"}}>
-                  {"Activity"}
-                </div>
-                <span style={{"width":"6px","height":"6px","borderRadius":"2px","background":"var(--accent)"}} />
-                <span style={{"fontSize":"11.5px","color":"var(--dim)"}}>
-                  {"Events"}
-                </span>
-                {v.widgetEdit && (
-                  <>
-                    <button className="ixd" onClick={v.removeActivity} title="Remove widget" style={{"width":"24px","height":"24px","flex":"none","border":"1px solid var(--border)","borderRadius":"8px","background":"var(--surface-2)","color":"var(--dim)","cursor":"pointer","display":"flex","alignItems":"center","justifyContent":"center","transition":"color .2s var(--ease),border-color .2s var(--ease)"}}>
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-                        <path d="M6 6l12 12 M18 6 6 18" />
-                      </svg>
-                    </button>
-                  </>
-                )}
-              </div>
-              <div style={{"marginTop":"14px"}}>
-                {arr(v.activity).map((a: any, i22: number) => (
-                  <Fragment key={i22}>
-                    <div style={{"display":"flex","gap":"11px","paddingBottom":"14px"}}>
-                      <span style={css(cat("width:6px;height:6px;border-radius:2px;flex:none;margin-top:6px;background:", a?.dot))} />
-                      <div style={{"minWidth":"0","flex":"1"}}>
-                        <div style={{"fontSize":"12.5px","lineHeight":"1.5","color":"var(--body)"}}>
-                          <span style={{"color":"var(--ink)"}}>
-                            {txt(a?.who)}
-                          </span>
-                          {" "}
-                          {txt(a?.what)}
-                        </div>
-                        <div style={{"fontFamily":"var(--mono)","fontSize":"10px","color":"var(--faint)","marginTop":"3px"}}>
-                          {txt(a?.event)}
-                          {" · "}
-                          {txt(a?.when)}
-                        </div>
-                      </div>
-                    </div>
-                  </Fragment>
-                ))}
-              </div>
-            </div>
-          </>
-        )}
-      </aside>
-    </>
+      )}
+      {parts}
+      {parts.length === 0 && !edit && (
+        <Chip>No widgets. Use Edit to add some.</Chip>
+      )}
+    </aside>
   );
 }
