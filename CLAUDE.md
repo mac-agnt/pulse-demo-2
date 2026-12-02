@@ -135,6 +135,16 @@ The Dashboards group: `src/views/pages/metrics/` (`Metrics.tsx`, `Overview.tsx`,
 Every map is a real one: `src/components/LiveMap.tsx` draws OpenFreeMap vector tiles with MapLibre (free, no API key) and recolours them from the theme tokens. MapLibre only loads with the first map on screen.
 Re-skin the places through `GEO` in `data.js`: `places` gives each location's `[lat, lng]` (the names in `LOCATIONS` and the Operations legend), and `sites` gives this week's jobs per location. Metrics › Operations ("Yards and vans") and the "Map & locations" template thumbnail read it. Don't go back to drawn or schematic maps.
 
+## Scaling
+
+The app is drawn once, for a screen 1440 wide, and the whole thing scales to fit the window (`src/runtime/uiScale.ts`, `src/styles/scale.css`). A bigger screen shows the same layout larger and a smaller one shows it smaller; the window's shape decides how much room the layout gets, so a wide short window gets a wider layout and a narrow one reflows. Phones are not scaled. The numbers (`BASE_W`, `MIN_H`, `MIN`, `MAX`) are at the top of `uiScale.ts`.
+
+- `<body>` is laid out at the layout's own size and drawn through one transform. `uiScale.ts` also makes the browser report element rects, pointer positions, the window's size and the pixel density in layout pixels, so code that measures and places things needs no changes. Don't correct for the scale in a component.
+- **No `vw`, `vh` or `dvh` in styles.** Use `calc(N * var(--avw))` and `calc(N * var(--avh))`: one hundredth of the layout's width and height.
+- **No `@media` width breakpoints.** Use a page's own container, or `@container app (max-width: …)` for the whole layout (`<body>` is the container `app`).
+- Canvases read `window.devicePixelRatio`, which already includes the scale, so they stay sharp. Don't cap it below `1.5 * uiScale()`.
+- `?scale=off` turns scaling off for the tab, `?scale=on` forces it, `?scale=auto` goes back to the default. It is off by default in automated browsers (a test driver, the Claude desktop app's built-in browser), because browser tools read positions from the page and click in screen pixels. Testing in a real browser with those tools, load `?scale=off` first, or keep the window about 1440 wide where nothing is scaled. To look at scaling itself, load `?scale=on`.
+
 ## Backgrounds
 
 Change them in `src/App.tsx`, one colour each:

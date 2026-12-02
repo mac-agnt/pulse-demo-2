@@ -201,4 +201,4 @@
 .ui-stat.is-bad .ui-stat-value{color:var(--bad)}
 .ui-stat.is-accent .ui-stat-value{color:var(--accent)}
 
-@media (max-width:760px){.ui-page{padding:18px 16px 40px}.ui-head h1{font-size:27px}}
+@container app (max-width:760px){.ui-page{padding:18px 16px 40px}.ui-head h1{font-size:27px}}

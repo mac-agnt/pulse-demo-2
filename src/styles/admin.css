@@ -210,7 +210,7 @@
 .ad-alert svg{flex:none;opacity:.7;transition:transform .2s var(--ease)}
 .ad-alert:hover svg{transform:translateX(2px)}
 .ad-set{display:grid;grid-template-columns:280px minmax(0,1fr);gap:20px;align-items:start}
-.ui-card.ad-snav{position:sticky;top:16px;max-height:calc(100vh - 120px);overflow-y:auto;scrollbar-width:none;padding:10px 8px}
+.ui-card.ad-snav{position:sticky;top:16px;max-height:calc(calc(100 * var(--avh)) - 120px);overflow-y:auto;scrollbar-width:none;padding:10px 8px}
 .ui-card.ad-snav::-webkit-scrollbar{display:none}
 .ad-snav-list{position:relative;display:flex;flex-direction:column;gap:14px}
 .ad-snav-thumb{position:absolute;left:0;top:0;z-index:0;width:0;height:0;border-radius:12px;background:var(--track);opacity:0;pointer-events:none;
@@ -366,12 +366,12 @@
 .ad-customs li span{color:var(--dim)}
 .ad-customs li em{margin-left:auto;font-style:normal;font-size:12px;color:var(--faint);font-variant-numeric:tabular-nums}
 .ad-customs .ui-icon-btn{width:26px;height:26px}
-@media (max-width:760px){.ad-add-grid{grid-template-columns:minmax(0,1fr)}}
+@container app (max-width:760px){.ad-add-grid{grid-template-columns:minmax(0,1fr)}}
 
 /* ── Command palette ─────────────────────────────────────────────────── */
-.ad-pal-wrap{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:11vh 16px 0;background:var(--scrim);
+.ad-pal-wrap{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-start;justify-content:center;padding:calc(11 * var(--avh)) 16px 0;background:var(--scrim);
   backdrop-filter:blur(6px);animation:fadeIn .2s var(--ease) both}
-.ad-pal{width:min(680px,100%);max-height:min(74vh,660px);display:flex;flex-direction:column;background:var(--overlay);border:1px solid var(--border-strong);
+.ad-pal{width:min(680px,100%);max-height:min(calc(74 * var(--avh)),660px);display:flex;flex-direction:column;background:var(--overlay);border:1px solid var(--border-strong);
   border-radius:24px;box-shadow:0 40px 100px rgba(0,0,0,.45);overflow:hidden;animation:adPalIn .34s cubic-bezier(.16,1,.3,1) both}
 @keyframes adPalIn{from{opacity:0;transform:translateY(-12px) scale(.975)}to{opacity:1;transform:none}}
 .ad-pal-search{display:flex;align-items:center;gap:12px;padding:18px 16px 16px 22px}
@@ -421,10 +421,10 @@
 .ad-pal-foot>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .ad-pal-foot .ui-kbd{height:19px;min-width:19px}
 .ad-pal .ui-empty{padding:36px 20px}
-@media (max-width:620px){.ad-pal-tiles{grid-template-columns:minmax(0,1fr)}.ad-pal-foot>span:nth-child(4){display:none}}
+@container app (max-width:620px){.ad-pal-tiles{grid-template-columns:minmax(0,1fr)}.ad-pal-foot>span:nth-child(4){display:none}}
 
 /* ── dialogs: automation builder and background gallery ──────────────── */
-.ad-modal{position:fixed;inset:0;z-index:72;display:flex;align-items:flex-start;justify-content:center;padding:7vh 16px 4vh;overflow-y:auto;scrollbar-width:none}
+.ad-modal{position:fixed;inset:0;z-index:72;display:flex;align-items:flex-start;justify-content:center;padding:calc(7 * var(--avh)) 16px calc(4 * var(--avh));overflow-y:auto;scrollbar-width:none}
 .ad-modal.is-center{align-items:center;padding:34px 24px}
 .ad-modal-scrim{position:fixed;inset:0;background:var(--scrim);backdrop-filter:blur(4px);animation:fadeIn .24s var(--ease) both}
 .ad-dialog{position:relative;width:min(700px,100%);display:flex;flex-direction:column;background:var(--panel,var(--bg));border:1px solid var(--border-strong);
@@ -466,7 +466,7 @@
 .ad-step-body b{display:block;margin-top:2px;font-size:13.5px;font-weight:500;line-height:1.45;color:var(--ink)}
 .ad-step-body small{display:block;margin-top:3px;font-size:12px;color:var(--faint)}
 .ad-step-body .ad-input{height:34px;margin-top:4px}
-.ad-bg{width:min(1020px,100%);max-height:min(84vh,860px)}
+.ad-bg{width:min(1020px,100%);max-height:min(calc(84 * var(--avh)),860px)}
 .ad-bg-now{position:relative;width:74px;height:48px;flex:none;border-radius:12px;overflow:hidden;border:1px solid var(--border-strong)}
 .ad-upload{position:relative;overflow:hidden}
 .ad-upload:focus-within,.ad-bg-add:focus-within{outline:2px solid var(--accent-line);outline-offset:2px}
@@ -494,7 +494,7 @@
 .ad-bg-add:hover{border-color:var(--accent-line);color:var(--ink);transform:translateY(-2px)}
 .ad-bg-add b{font-size:12.5px;font-weight:500}
 .ad-bg-add small{font-size:11.5px;line-height:1.4;color:var(--faint)}
-@media (max-width:620px){.ad-dialog-head{flex-wrap:wrap}.ad-bg-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+@container app (max-width:620px){.ad-dialog-head{flex-wrap:wrap}.ad-bg-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
 
 /* ── settings: find a setting, rows you can change, the saved toast ───── */
 /* stays put while the list scrolls under it */
@@ -552,7 +552,7 @@
 .ad-terms input{width:110px;height:26px;padding:0 10px;border:0;border-radius:999px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:12.5px;font-weight:600;outline:0}
 
 /* saved toast */
-.ad-toast{position:fixed;left:50%;bottom:26px;z-index:80;max-width:min(460px,calc(100vw - 32px));display:flex;align-items:center;gap:11px;padding:9px 10px 9px 12px;
+.ad-toast{position:fixed;left:50%;bottom:26px;z-index:80;max-width:min(460px,calc(calc(100 * var(--avw)) - 32px));display:flex;align-items:center;gap:11px;padding:9px 10px 9px 12px;
   border-radius:16px;background:var(--overlay);box-shadow:inset 0 0 0 1px var(--border-strong),0 18px 44px -14px rgba(0,0,0,.5);translate:-50% 0;
   animation:adToast .3s cubic-bezier(.2,.9,.1,1) backwards}
 @keyframes adToast{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -561,6 +561,6 @@
 .ad-toast-text b{font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ad-toast-text small{font-size:11.5px;color:var(--dim)}
 /* Settings has a second row in the top bar (the group tabs), so the nav needs to be shorter to fit under it. */
-.ui-card.ad-snav{max-height:calc(100vh - 178px)}
+.ui-card.ad-snav{max-height:calc(calc(100 * var(--avh)) - 178px)}
 /* A real logo sits on white, as its owner draws it. */
 .ad-int-tile.has-logo{background:#fff;border-color:transparent;box-shadow:0 0 0 1px var(--border)}

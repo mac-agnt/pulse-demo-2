@@ -1,3 +1,5 @@
+// First of all: it sets the app's scale and makes measurements agree with it before anything renders.
+import "./runtime/uiScale";
 import { createRoot } from "react-dom/client";
 // First, so the per-tab stylesheets (canvas.css, signatures.css) load after it and can build on it.
 import "./styles/workspace.css";

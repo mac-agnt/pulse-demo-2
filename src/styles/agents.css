@@ -331,7 +331,7 @@ input.ag-name:focus{background:var(--surface-2);box-shadow:0 0 0 2px var(--accen
 /* ── Agent Studio: a centred sheet with a stepper ──────────────────────── */
 .ag-studio{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:24px 16px}
 .ag-studio-scrim{position:absolute;inset:0;background:var(--scrim);backdrop-filter:blur(4px);animation:fadeIn .26s var(--ease) both}
-.ag-studio-box{position:relative;width:min(780px,100%);height:min(680px,calc(100vh - 48px));display:flex;flex-direction:column;
+.ag-studio-box{position:relative;width:min(780px,100%);height:min(680px,calc(calc(100 * var(--avh)) - 48px));display:flex;flex-direction:column;
   background:var(--panel,var(--bg));border:1px solid var(--border-strong);border-radius:24px;box-shadow:0 40px 100px rgba(0,0,0,.45);overflow:hidden;container:studio / inline-size;
   animation:agDialogIn .38s cubic-bezier(.16,1,.3,1) both}
 @keyframes agDialogIn{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
@@ -513,7 +513,7 @@ input.ag-name:focus{background:var(--surface-2);box-shadow:0 0 0 2px var(--accen
 .ag-tune-thread{display:flex;flex-direction:column;gap:8px}
 
 /* ── Helios: the docked copilot panel ──────────────────────────────────── */
-.ag-mini{position:fixed;top:16px;right:16px;bottom:16px;z-index:48;width:min(404px,calc(100vw - 32px));display:flex;flex-direction:column;
+.ag-mini{position:fixed;top:16px;right:16px;bottom:16px;z-index:48;width:min(404px,calc(calc(100 * var(--avw)) - 32px));display:flex;flex-direction:column;
   background:var(--panel,var(--bg));border:1px solid var(--border-strong);border-radius:24px;box-shadow:-24px 0 70px rgba(0,0,0,.4);overflow:hidden;
   animation:agMiniIn .42s cubic-bezier(.16,1,.3,1) both}
 @keyframes agMiniIn{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
@@ -618,7 +618,7 @@ input.ag-name:focus{background:var(--surface-2);box-shadow:0 0 0 2px var(--accen
   .ag-studio-foot>p{display:none}
   .ag-studio-body{padding:18px 16px}
 }
-@media (max-width:760px){
+@container app (max-width:760px){
   .ui-page.ag{padding:16px 14px 14px}
   .ag-studio{padding:12px}
 }

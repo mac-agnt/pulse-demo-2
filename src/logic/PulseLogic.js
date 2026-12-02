@@ -1,5 +1,6 @@
 import React from "react";
 import { DCLogic } from "../runtime/logic";
+import { uiScale } from "../runtime/uiScale";
 import {
   INK,
   BODY,
@@ -507,7 +508,7 @@ export default class PulseLogic extends DCLogic {
   drawGraph(){
     const cv = this.canvas, g = this.graph;
     if (!cv || !g || !this.searches) return;
-    const dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    const dpr = Math.min(1.5 * uiScale(), window.devicePixelRatio || 1);
     const box = cv.getBoundingClientRect();
     if (!box.width || !box.height) return;
     if (cv.width !== Math.round(box.width * dpr) || cv.height !== Math.round(box.height * dpr)){

@@ -224,7 +224,7 @@
 }
 /* Phones: the legend keeps the bottom edge and zoom floats above it, so the two never overlap */
 @container page (max-width:520px){.oc-zoom{bottom:58px}}
-@media (max-width:760px){.ui-page.oc{padding:16px 14px 14px}}
+@container app (max-width:760px){.ui-page.oc{padding:16px 14px 14px}}
 @media (prefers-reduced-motion:reduce){
   .oc-act.is-shimmer,.oc-act.is-busy{animation:none;background:none;color:var(--dim)}
   .oc-act.is-busy{color:var(--ink)}

@@ -261,7 +261,7 @@ html.tk-grabbing,html.tk-grabbing *{cursor:grabbing !important;user-select:none 
 .tk-deck .ui-card{padding:16px 18px 16px}
 /* A card with an open menu must sit above the card and toolbar after it. */
 .tk-deck .ui-card:has(.ui-menu){z-index:6}
-.tk-deck .ui-menu{min-width:280px;max-width:min(360px,80vw)}
+.tk-deck .ui-menu{min-width:280px;max-width:min(360px,calc(80 * var(--avw)))}
 .tk-bar{margin-top:18px}
 .tk-break{flex-basis:100%;height:0}
 .tk-bar:has(.ui-menu){z-index:5}

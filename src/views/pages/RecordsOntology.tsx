@@ -6,7 +6,7 @@ type Props = { v: any };
 export default function RecordsOntology({ v }: Props) {
   return (
     <>
-      <div style={{"display":"flex","gap":"14px","alignItems":"stretch","height":"calc(100vh - 112px)","minHeight":"600px"}}>
+      <div style={{"display":"flex","gap":"14px","alignItems":"stretch","height":"calc(calc(100 * var(--avh)) - 112px)","minHeight":"600px"}}>
         <div style={{"flex":"none","width":"252px","display":"flex","flexDirection":"column","gap":"10px","minWidth":"0","overflowY":"auto","scrollbarWidth":"none"}}>
           <div style={{"padding":"14px 16px","background":"var(--surface)","border":"1px solid var(--border)","borderRadius":"var(--card-r,18px)","backdropFilter":"blur(20px) saturate(1.3)","boxShadow":"var(--card-shadow)"}}>
             <div style={{"fontFamily":"var(--mono)","fontSize":"9px","letterSpacing":"0.13em","color":"var(--faint)"}}>

@@ -61,18 +61,18 @@
 .ws-status.bad{background:var(--bad-soft);color:var(--bad)}
 .ws-status.accent{background:var(--accent-soft);color:var(--accent)}
 
-.ws-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:12px;max-width:calc(100vw - 32px);padding:9px 10px 9px 16px;background:var(--tooltip);color:var(--tooltip-ink);border:1px solid var(--border-strong);border-radius:var(--r-md,14px);box-shadow:0 18px 40px rgba(0,0,0,.4);font-size:13px;animation:fadeUp .25s var(--ease) both}
+.ws-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:12px;max-width:calc(calc(100 * var(--avw)) - 32px);padding:9px 10px 9px 16px;background:var(--tooltip);color:var(--tooltip-ink);border:1px solid var(--border-strong);border-radius:var(--r-md,14px);box-shadow:0 18px 40px rgba(0,0,0,.4);font-size:13px;animation:fadeUp .25s var(--ease) both}
 .ws-toast button{height:28px;padding:0 11px;border:0;border-radius:8px;background:rgba(255,255,255,.1);color:inherit;font-size:12.5px;cursor:pointer}
 .ws-toast button:hover{background:rgba(255,255,255,.18)}
 
 .ws-scrim{position:fixed;inset:0;z-index:60;background:var(--scrim);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;animation:fadeIn .2s var(--ease) both}
-.ws-modal{width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--overlay);border:1px solid var(--border-strong);border-radius:var(--card-r,18px);box-shadow:0 30px 80px rgba(0,0,0,.5);backdrop-filter:blur(24px);animation:panelIn .32s var(--ease) both}
+.ws-modal{width:min(560px,100%);max-height:calc(calc(100 * var(--avh)) - 32px);overflow:auto;background:var(--overlay);border:1px solid var(--border-strong);border-radius:var(--card-r,18px);box-shadow:0 30px 80px rgba(0,0,0,.5);backdrop-filter:blur(24px);animation:panelIn .32s var(--ease) both}
 
 .ws-empty{padding:44px 20px;text-align:center}
 .ws-empty b{display:block;font-size:14px;font-weight:500;color:var(--ink)}
 .ws-empty span{display:block;font-size:12.5px;color:var(--dim);margin-top:5px}
 
-@media (max-width:760px){
+@container app (max-width:760px){
   .ws-page{padding:14px 16px 32px}
   .ws-h1{font-size:34px;letter-spacing:-1.2px}
 }

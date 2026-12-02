@@ -323,7 +323,7 @@ export function Drawer({ open, onClose, title, sub, actions, width = 560, childr
   return createPortal(
     <div className={cls("ui-drawer", leaving && "is-leaving")} role="dialog" aria-modal="true">
       <div className="ui-scrim" onClick={() => shut.current()} />
-      <aside className="ui-sheet" style={{ width: `min(${width}px, calc(100vw - 24px))` }}>
+      <aside className="ui-sheet" style={{ width: `min(${width}px, calc(calc(100 * var(--avw)) - 24px))` }}>
         <header className="ui-sheet-head">
           <div>
             <h2>{title}</h2>

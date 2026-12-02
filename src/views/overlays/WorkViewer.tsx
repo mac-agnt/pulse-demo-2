@@ -96,7 +96,7 @@ export function Sheet({ label, title, sub, icon, footer, width = 560, onClose, l
   return createPortal(
     <div className={cls("ui-drawer", leaving && "is-leaving")} role="dialog" aria-modal="true" aria-label={label}>
       <div className="ui-scrim" onClick={() => leave.current()} />
-      <aside className="ui-sheet tk-sheet" style={{ width: `min(${width}px, calc(100vw - 24px))` }}>
+      <aside className="ui-sheet tk-sheet" style={{ width: `min(${width}px, calc(calc(100 * var(--avw)) - 24px))` }}>
         <header className="ui-sheet-head">
           <div className="tk-sheet-title">
             {icon && <span className="tk-sheet-icon">{icon}</span>}

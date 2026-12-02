@@ -182,7 +182,7 @@
 .bf-clear-ico{width:24px;height:24px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;background:var(--ok-soft);color:var(--ok)}
 
 /* ---------- rail: sticks beside the story and scrolls on its own when tall ---------- */
-.bf-rail{position:sticky;top:16px;max-height:calc(100dvh - 150px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;display:flex;flex-direction:column;
+.bf-rail{position:sticky;top:16px;max-height:calc(calc(100 * var(--avh)) - 150px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;display:flex;flex-direction:column;
   gap:12px;padding-bottom:2px}
 .bf-rail::-webkit-scrollbar{display:none}
 .bf-rail>*{flex:none}

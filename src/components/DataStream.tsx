@@ -101,10 +101,22 @@ function look(s: Stream) {
   s.font = cs.fontFamily || "ui-monospace, monospace";
 }
 
+/** Match the canvas to its box and to the screen's density (which follows the app's scale). */
+function fit(s: Stream) {
+  s.dpr = Math.min(3, window.devicePixelRatio || 1);
+  s.w = s.el.clientWidth;
+  s.h = s.el.clientHeight;
+  s.el.width = Math.round(s.w * s.dpr);
+  s.el.height = Math.round(s.h * s.dpr);
+}
+
 function draw(s: Stream, t: number) {
+  if (s.frame++ % 90 === 0) {
+    look(s);
+    if (Math.min(3, window.devicePixelRatio || 1) !== s.dpr) fit(s);
+  }
   const { ctx, w, h, dpr } = s;
   if (w < 40 || h < 20) return;
-  if (s.frame++ % 90 === 0) look(s);
   const sheet = sheetFor(s.font, s.color, dpr);
   const x0 = w * s.from;
   const x1 = w * s.to;
@@ -183,12 +195,7 @@ export default function DataStream({ seed, from = 0.26, to = 0.74, className }: 
     if (!el || !ctx) return;
     const s: Stream = { el, ctx, seed: seedOf(seed), from, to, w: 0, h: 0, dpr: 1, seen: false, color: "#fff", font: "monospace", frame: 0 };
     const size = () => {
-      const box = el.getBoundingClientRect();
-      s.dpr = Math.min(2, window.devicePixelRatio || 1);
-      s.w = box.width;
-      s.h = box.height;
-      el.width = Math.round(box.width * s.dpr);
-      el.height = Math.round(box.height * s.dpr);
+      fit(s);
       if (calm()) draw(s, 0);
     };
     const ro = new ResizeObserver(size);
